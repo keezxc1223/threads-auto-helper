@@ -413,24 +413,41 @@ function drawNow() {
   if (!el) return;
   const st = S.state, a = st.activity || {}, up = st.upcoming || [];
   S.nowBase = { at: Date.now(), elapsed: a.elapsed || 0 };
-  let head;
+  let mode, color, txt;
   if (!st.running) {
-    head = `<div class="now-main paused">${RADAR('var(--ink-4)')}<div><span class="label">引擎狀態</span><b>已暫停</b><span>自動工作都停下來了，按左下角「排程引擎」重新啟動</span></div></div>`;
+    mode = 'paused'; color = 'var(--ink-4)';
+    txt = `<span class="label">引擎狀態</span><b>已暫停</b><span>自動工作都停下來了，按左下角「排程引擎」重新啟動</span>`;
   } else if (a.label) {
-    head = `<div class="now-main busy">${RADAR('var(--accent)')}<div><span class="label">正在執行</span>
+    mode = 'busy'; color = 'var(--accent)';
+    txt = `<span class="label">正在執行</span>
       <b>${esc(a.label)}<span class="now-time" id="nowElapsed">已進行 ${dur(a.elapsed || 0)}</span></b>
       <span>${esc(a.detail)}</span>
-      ${a.step ? `<span class="now-step">${I.corner}${esc(a.step)}</span>` : ''}</div></div>`;
+      ${a.step ? `<span class="now-step">${I.corner}${esc(a.step)}</span>` : ''}`;
   } else {
     const n = up[0];
-    head = `<div class="now-main idle">${RADAR('var(--ok)')}<div><span class="label">引擎狀態</span><b>待命中</b>
-      <span>${n ? `下一件事 ${until(n.in)}（${n.at.slice(11, 16)}）：${esc(n.kind)} · ${esc(n.text)}` : '目前沒有排定的工作，到「自動發文」或「自動海巡」建立規則'}</span></div></div>`;
+    mode = 'idle'; color = 'var(--ok)';
+    txt = `<span class="label">引擎狀態</span><b>待命中</b>
+      <span>${n ? `下一件事 ${until(n.in)}（${n.at.slice(11, 16)}）：${esc(n.kind)} · ${esc(n.text)}` : '目前沒有排定的工作，到「自動發文」或「自動海巡」建立規則'}</span>`;
   }
-  el.innerHTML = `<div class="now-grid">${head}
+  const next = up.length ? `<div class="tl">${up.map(u => `<div class="now-row"><span class="t">${u.at.slice(11, 16)}</span><span class="pill ${KIND_PILL[u.kind] || 'plain'}">${esc(u.kind)}</span><span class="m">${esc(u.text)}</span><span class="r">${until(u.in)}</span></div>`).join('')}</div>`
+    : '<div class="faint" style="padding:6px 0">沒有排定的工作</div>';
+  const main = el.querySelector('.now-main');
+  if (main && main.dataset.mode === mode) {
+    // 同一個狀態只換文字，雷達保持原樣，動畫才不會每 3 秒重來
+    const t = el.querySelector('.now-txt'), n = el.querySelector('.now-list');
+    if (t._html !== txt) { t.innerHTML = txt; t._html = txt; }
+    if (n._html !== next) { n.innerHTML = next; n._html = next; }
+    return;
+  }
+  el.innerHTML = `<div class="now-grid">
+      <div class="now-main ${mode}" data-mode="${mode}">${RADAR(color)}<div class="now-txt">${txt}</div></div>
       <div class="now-next"><div class="now-sub"><span class="label">接下來</span><span class="faint">每 3 秒更新</span></div>
-        ${up.length ? `<div class="tl">${up.map(u => `<div class="now-row"><span class="t">${u.at.slice(11, 16)}</span><span class="pill ${KIND_PILL[u.kind] || 'plain'}">${esc(u.kind)}</span><span class="m">${esc(u.text)}</span><span class="r">${until(u.in)}</span></div>`).join('')}</div>`
-          : '<div class="faint" style="padding:6px 0">沒有排定的工作</div>'}
-      </div></div>`;
+        <div class="now-list">${next}</div></div></div>`;
+  el.querySelector('.now-txt')._html = txt;
+  el.querySelector('.now-list')._html = next;
+  // 換狀態時依目前時間接續旋轉角度，不從起點重轉
+  const sw = el.querySelector('.radar .sweep'), period = mode === 'busy' ? 1.6 : 4;
+  if (sw && mode !== 'paused') sw.style.animation = `spin ${period}s linear ${-(performance.now() / 1000 % period).toFixed(3)}s infinite`;
 }
 setInterval(() => {
   const el = $('#nowElapsed');

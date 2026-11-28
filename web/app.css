@@ -409,7 +409,7 @@ input[type="number"] { font-family: var(--mono); }
 /* ---------- 總覽：目前狀態 ---------- */
 .now-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0; }
 .now-main { display: flex; gap: 18px; align-items: center; padding: 18px 20px; border-right: 1px solid var(--line); min-width: 0; }
-.now-main > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.now-main > .now-txt { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .now-main .label { margin-bottom: 2px; }
 .now-main b { font-size: 18px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .now-main span { color: var(--ink-2); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
@@ -421,8 +421,7 @@ input[type="number"] { font-family: var(--mono); }
 .now-main.paused b { color: var(--ink-2); }
 .radar { width: 96px; height: 96px; flex: none; }
 .radar .grid-l { fill: none; stroke: var(--line-2); stroke-width: 1; }
-.radar .sweep { transform-origin: 50px 50px; animation: spin 4s linear infinite; }
-.now-main.busy .radar .sweep { animation-duration: 1.6s; }
+.radar .sweep { transform-box: view-box; transform-origin: 50% 50%; will-change: transform; animation: spin 4s linear infinite; }
 .now-main.paused .radar .sweep { animation: none; opacity: 0; }
 .radar .blip { animation: blink 2s ease-in-out infinite; }
 .radar .blip.b2 { animation-delay: .7s; } .radar .blip.b3 { animation-delay: 1.3s; }
