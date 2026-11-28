@@ -551,6 +551,38 @@ def write_posts(topic: str, persona: str, count: int = 3, length: str = "中", a
     return [p[:500] for p in parts][:count]
 
 
+PERSONA_KIND = {
+    "post": ("寫作風格", "這個帳號在 Threads 自動發文時的寫作風格", "發文主題",
+             "結尾的寫法（例如用有餘韻的句子收尾，或是否要引導互動）"),
+    "comment": ("留言策略", "這個帳號在 Threads 搜尋關鍵字、到別人貼文底下留言時的留言策略", "搜尋關鍵字",
+                "每則留言都要與原文高度相關、像真人看完有感而發，以及推銷、連結、私訊的界線"),
+}
+
+
+def write_persona(kind: str, source: str) -> str:
+    """依發文主題或海巡關鍵字，產生一份多行、可直接套用的寫作風格／留言策略。"""
+    label, what, src_label, extra = PERSONA_KIND.get(kind, PERSONA_KIND["post"])
+    brand = db.get_setting("brand_persona")
+    system = ("你是經營台灣 Threads（脆）帳號的資深社群文案顧問，擅長替帳號寫出給 AI 照著執行的寫作設定。"
+              + (f"\n\n帳號定位：{brand}" if brand else ""))
+    prompt = (f"請根據下面的{src_label}，為{what}寫一份「{label}」設定。\n"
+              f"<source>\n{source[:2000]}\n</source>\n\n"
+              "要求：\n"
+              f"- 先判斷這些{src_label}屬於什麼領域、目標讀者是誰，挑出最適合的身分角度與語氣，要貼合這個領域，不要寫成通用模板。\n"
+              "- 一行一條規則，共 7～10 行，不要編號、不要項目符號、不要小標題。\n"
+              f"- 依序寫：身分角度、語氣與情緒、內容寫法（要有哪些具體細節）、開頭的寫法、{extra}、要避免的寫法、格式要求。\n"
+              "- 每條都要具體可執行，避免「要有趣」「要專業」這類空話；每行一到兩句、精簡俐落，不要一行塞一大段。\n"
+              "- 不要規定字數、句數或篇幅（系統另外設定）。\n"
+              "- 最後兩行固定是格式要求：不使用表情符號、Hashtag 等；使用繁體中文與台灣日常用語。\n"
+              "- 用台灣繁體中文書寫，用「以…的角度」「語氣…」「避免…」這類指示句。\n\n"
+              f"把整份設定完整放在 <persona> 和 </persona> 之間，標籤外面不要寫任何東西。")
+    found = _tagged(_ask(system, prompt, max_tokens=1500), "persona")
+    if not found:
+        raise AIError("AI 回傳格式不正確，請再試一次")
+    lines = [re.sub(r"^\s*(?:[-*•・]|\d+[.、)）])\s*", "", ln).strip() for ln in found[0].splitlines()]
+    return "\n".join(ln for ln in lines if ln)[:1500]
+
+
 def _norm(s: str) -> str:
     return re.sub(r"[\s\W_]+", "", s.lower())
 

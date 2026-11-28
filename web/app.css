@@ -230,6 +230,11 @@ svg { width: 16px; height: 16px; flex: none; }
 }
 .preset:hover { border-color: var(--accent-line); color: var(--ink); }
 .preset.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent-ink); }
+.preset.gen { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; border-style: dashed; border-color: var(--accent-line); color: var(--accent-ink); }
+.preset.gen svg { width: 13px; height: 13px; }
+.preset.gen:hover { background: var(--accent-bg); }
+.preset.gen.loading { opacity: .6; cursor: progress; }
+.preset.gen.loading svg { animation: spin 1s linear infinite; }
 
 .switch { position: relative; width: 36px; height: 20px; flex: none; cursor: pointer; }
 .switch input { display: none; }

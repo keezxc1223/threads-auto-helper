@@ -129,7 +129,7 @@ One rule per account:
 | Setting | Description |
 | --- | --- |
 | Topics | One per line; the AI picks one at random each time and avoids repeating recent content |
-| Writing style | 10 built-in presets (owner's diary, expert tips, humorous rant, checklist, storytelling…), each spelling out angle, tone, structure and don'ts. Click to insert, then edit freely |
+| Writing style | 10 built-in presets (owner's diary, expert tips, humorous rant, checklist, storytelling…), each spelling out angle, tone, structure and don'ts. Click to insert, then edit freely — or press **Generate from topics** to have the AI write one tailored to your topics |
 | Posts per day | A warning appears above 5, a strong warning above 15 |
 | Posting hours | Start and end hour; times are randomized within the window |
 | Length | Short, medium, or long |
@@ -173,7 +173,7 @@ Each task has:
 | --- | --- |
 | Keywords | Several allowed, searched in order |
 | Sort | Latest or most relevant |
-| Reply strategy | Tone and stance for replies; 10 built-in presets (genuine discussion, expert advice, empathy, follow-up question…), each spelling out angle, tone and don'ts; long strategies are collapsed on the task card |
+| Reply strategy | Tone and stance for replies; 10 built-in presets (genuine discussion, expert advice, empathy, follow-up question…), each spelling out angle, tone and don'ts; **Generate from keywords** has the AI write one tailored to your keywords; long strategies are collapsed on the task card |
 | Reply length | **Short** (1 sentence, ~20 chars), **medium** (1–2 sentences, ~40 chars), **long** (2–4 sentences, 60–120 chars, shares experience or opinion) |
 | Minimum likes | Posts below the threshold are skipped |
 | Interval | Minutes between runs |

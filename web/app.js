@@ -726,11 +726,13 @@ const PATROL_PRESETS = [
   ])],
 ];
 
-function presetChips(list) {
-  return `<div class="presets">${list.map(([name], i) => `<button type="button" class="preset" data-preset="${i}">${esc(name)}</button>`).join('')}</div>`;
+function presetChips(list, gen = '') {
+  return `<div class="presets">${list.map(([name], i) => `<button type="button" class="preset" data-preset="${i}">${esc(name)}</button>`).join('')}${gen
+    ? `<button type="button" class="preset gen" data-gen title="${esc(gen)}">${I.spark}<span>${esc(gen)}</span></button>` : ''}</div>`;
 }
 
-function bindPresets(root, list, box) {
+/* gen：{ kind: 'post' | 'comment', source: () => 主題或關鍵字, need: 沒填時的提示 } */
+function bindPresets(root, list, box, gen) {
   const btns = [...root.querySelectorAll('[data-preset]')];
   const mark = () => btns.forEach(b => b.classList.toggle('on', box.value.trim() === list[+b.dataset.preset][1]));
   btns.forEach(b => b.onclick = () => {
@@ -743,6 +745,21 @@ function bindPresets(root, list, box) {
   });
   box.addEventListener('input', mark);
   mark();
+  const g = root.querySelector('[data-gen]');
+  if (g && gen) g.onclick = () => {
+    const source = gen.source().trim();
+    if (!source) return toast(gen.need, true);
+    busy(g, async () => {
+      g.disabled = true;
+      try {
+        const r = await api('POST', '/api/ai/persona', { kind: gen.kind, source });
+        box.focus(); box.select();
+        if (!document.execCommand('insertText', false, r.text)) box.value = r.text;
+        mark();
+        toast('已依內容產生，可以直接修改；按 Ctrl+Z 可復原');
+      } finally { g.disabled = false; }
+    });
+  };
 }
 
 /* ---- 自動發文 ---- */
@@ -754,7 +771,8 @@ R.autopost = async () => {
     root.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
       b.parentElement.querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on');
     });
-    bindPresets(root, WRITE_PRESETS, root.querySelector('[name=persona]'));
+    bindPresets(root, WRITE_PRESETS, root.querySelector('[name=persona]'),
+      { kind: 'post', source: () => root.querySelector('[name=topics]').value, need: '請先填寫發文主題' });
     bindLimitWarn(root.querySelector('[name=per_day]'), root.querySelector('[data-warn]'), 'post');
     const getImgs = imagePicker(root.querySelector('[data-imgs]'), parseImgs(r.images));
     root.querySelector('[data-save]').onclick = e => busy(e.currentTarget, async () => {
@@ -799,9 +817,9 @@ function ruleCard(r) {
         <textarea class="textarea" name="topics" rows="5" placeholder="一行一個，每次隨機挑一個寫&#10;例如：&#10;洗車常見迷思&#10;鍍膜值不值得&#10;客人愛車小故事">${esc(r.topics)}</textarea>
         <span class="hint">每次發文從這裡隨機挑一個主題，AI 會避開最近發過的內容</span></div>
       <div class="field"><label>寫作風格</label>
-        ${presetChips(WRITE_PRESETS)}
+        ${presetChips(WRITE_PRESETS, '依主題生成')}
         <textarea class="textarea" name="persona" rows="9" placeholder="例如：台中洗車店老闆，講話直白幽默，偶爾自嘲，不推銷">${esc(r.persona)}</textarea>
-        <span class="hint">點上面的範本直接套用，或自己寫；口吻、身分、禁忌都可以寫在這裡</span></div>
+        <span class="hint">點範本直接套用，或按「依主題生成」讓 AI 依上面的主題寫一份；口吻、身分、禁忌都可以再改</span></div>
     </div>
     <div class="field" style="margin-top:16px"><label>附加圖片（最多 5 張，每篇自動貼文都會附上）</label><div data-imgs></div></div>
     <div class="row between" style="margin-top:16px;align-items:flex-end">
@@ -965,13 +983,13 @@ async function postAction(btn, act, id, posts) {
 function aiModal() {
   modal(`<h2>AI 幫我寫</h2><div class="stack">
     <div class="field"><label>主題</label><input class="input" id="aTopic" placeholder="例如：冬天洗車要注意什麼"></div>
-    <div class="field"><label>風格（選填）</label>${presetChips(WRITE_PRESETS)}
+    <div class="field"><label>風格（選填）</label>${presetChips(WRITE_PRESETS, '依主題生成')}
       <textarea class="textarea" id="aPersona" rows="6" placeholder="點上面的範本直接套用，或自己寫，例如：幽默、像朋友聊天"></textarea></div>
     <div class="row"><div class="field"><label>篇數</label><select class="select" id="aCount" style="width:100px">${[1, 2, 3, 4, 5].map(n => `<option ${n === 3 ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       <div class="field"><label>篇幅</label><div class="seg" id="aLen"><button data-v="短">短</button><button data-v="中" class="on">中</button><button data-v="長">長</button></div></div></div>
     <button class="btn accent" id="aGo">${I.wand}產生</button>
     <div id="aOut" class="stack"></div></div>`);
-  bindPresets($('#modal'), WRITE_PRESETS, $('#aPersona'));
+  bindPresets($('#modal'), WRITE_PRESETS, $('#aPersona'), { kind: 'post', source: () => $('#aTopic').value, need: '請先填寫主題' });
   $('#aLen').querySelectorAll('button').forEach(b => b.onclick = () => { $('#aLen').querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on'); });
   $('#aGo').onclick = e => busy(e.currentTarget, async () => {
     if (!$('#aTopic').value.trim()) throw new Error('請輸入主題');
@@ -1039,8 +1057,8 @@ function taskModal(t) {
       <div class="field"><label>使用帳號</label><select class="select" id="tAcc">${accountOptions(t.account_id)}</select></div>
     </div>
     <div class="field"><label>關鍵字</label><textarea class="textarea" id="tKw" rows="3" placeholder="用逗號或換行分隔，例如：洗車, 汽車美容, 鍍膜推薦">${esc(t.keywords)}</textarea></div>
-    <div class="field"><label>留言策略</label>${presetChips(PATROL_PRESETS)}<textarea class="textarea" id="tPersona" rows="7" placeholder="例如：以洗車師傅的角度給實用建議，語氣親切，不主動推銷，不留連結">${esc(t.persona)}</textarea>
-      <span class="hint">點上面的範本直接套用，或自己寫；跟主題無關或爭議性的貼文會自動略過</span></div>
+    <div class="field"><label>留言策略</label>${presetChips(PATROL_PRESETS, '依關鍵字生成')}<textarea class="textarea" id="tPersona" rows="7" placeholder="例如：以洗車師傅的角度給實用建議，語氣親切，不主動推銷，不留連結">${esc(t.persona)}</textarea>
+      <span class="hint">點範本直接套用，或按「依關鍵字生成」讓 AI 依關鍵字寫一份；跟主題無關或爭議性的貼文會自動略過</span></div>
     <div class="field"><label>留言篇幅</label><div class="seg" id="tLen">${[['短', '短（20 字內）'], ['中', '中（40 字內）'], ['長', '長（60～120 字）']].map(([v, l]) =>
       `<button data-v="${v}" class="${(t.length || '中') === v ? 'on' : ''}">${l}</button>`).join('')}</div>
       <span class="hint">短的像隨手回應；長的會分享經驗或看法，比較像真心參與討論</span></div>
@@ -1056,7 +1074,7 @@ function taskModal(t) {
     <div class="field"><label>搜尋排序</label><div class="seg" id="tRecent"><button data-v="1" class="${t.recent ? 'on' : ''}">最近（新貼文）</button><button data-v="0" class="${t.recent ? '' : 'on'}">最相關（熱門）</button></div></div>
     <div class="row end"><button class="btn ghost" onclick="closeModal()">取消</button><button class="btn accent" id="tSave">${I.check}儲存</button></div>
   </div>`);
-  bindPresets($('#modal'), PATROL_PRESETS, $('#tPersona'));
+  bindPresets($('#modal'), PATROL_PRESETS, $('#tPersona'), { kind: 'comment', source: () => $('#tKw').value, need: '請先填寫關鍵字' });
   const getTaskImgs = imagePicker($('#tImgs'), parseImgs(t.images));
   ['#tRecent', '#tMode', '#tLen'].forEach(sel => $(sel).querySelectorAll('button').forEach(b => b.onclick = () => { $(sel).querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on'); }));
   $('#tSave').onclick = e => busy(e.currentTarget, async () => {

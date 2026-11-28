@@ -269,6 +269,18 @@ def ai_posts(data: dict = Body(...)):
     return {"items": items}
 
 
+@app.post("/api/ai/persona")
+def ai_persona(data: dict = Body(...)):
+    source = (data.get("source") or "").strip()
+    if not source:
+        raise HTTPException(400, "請先填寫主題或關鍵字")
+    try:
+        text = ai.write_persona(data.get("kind", "post"), source)
+    except Exception as e:
+        _err(e)
+    return {"text": text}
+
+
 @app.post("/api/schedule/plan")
 def plan(data: dict = Body(...)):
     """依起始時間與間隔區間產生時間表。"""
