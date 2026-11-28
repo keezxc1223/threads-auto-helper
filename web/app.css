@@ -76,8 +76,8 @@ svg { width: 16px; height: 16px; flex: none; }
 .side-foot { margin-top: auto; padding-top: 14px; }
 .engine { border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 .engine-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--mono); font-size: 10px; letter-spacing: .12em; color: var(--ink-3); }
-.busy { display: flex; gap: 6px; align-items: center; min-width: 0; color: var(--accent-ink); letter-spacing: 0; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
-.busy svg { width: 12px; height: 12px; }
+.engine-h .busy { display: flex; gap: 6px; align-items: center; min-width: 0; color: var(--accent-ink); letter-spacing: 0; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
+.engine-h .busy svg { width: 12px; height: 12px; }
 .run-toggle {
   display: flex; align-items: center; gap: 10px; width: 100%; cursor: pointer;
   border: 1px solid var(--line-2); background: var(--bg-2); color: var(--ink); padding: 9px 10px; border-radius: 8px; font: inherit;
