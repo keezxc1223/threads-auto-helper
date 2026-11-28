@@ -1,14 +1,18 @@
 <a id="top"></a>
 
-<h1 align="center">脆自動助手</h1>
+<p align="center">
+  <b>English</b> · <a href="README.zh-TW.md">繁體中文</a>
+</p>
+
+<h1 align="center">Threads Auto Helper</h1>
 
 <p align="center">
-  <b>在 Windows 上經營 Threads（脆）的 AI 自動化工具</b><br>
-  AI 寫文 · 排程發文 · 關鍵字海巡自動留言 · 多帳號 · 資料全存本機
+  <b>An AI automation console for running Threads accounts on Windows</b><br>
+  AI-written posts · Scheduled publishing · Keyword patrol with auto-replies · Multi-account · Everything stays local
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="version" src="https://img.shields.io/github/v/tag/keezxc1223/threads-auto-helper?style=flat-square&label=version&color=e8590c"></a>
+  <a href="CHANGELOG.md"><img alt="version" src="https://img.shields.io/github/v/tag/keezxc1223/threads-auto-helper?style=flat-square&label=version&color=ff7a2f"></a>
   <img alt="platform" src="https://img.shields.io/badge/Windows-10%20%7C%2011-2d3748?style=flat-square">
   <img alt="python" src="https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square">
   <img alt="browser" src="https://img.shields.io/badge/Chrome%20%2F%20Edge-required-4ecdc4?style=flat-square">
@@ -17,470 +21,487 @@
 </p>
 
 <p align="center">
-  <a href="#快速開始">快速開始</a> ·
-  <a href="#功能">功能</a> ·
-  <a href="#頻率限制與帳號安全">帳號安全</a> ·
-  <a href="#疑難排解">疑難排解</a> ·
-  <a href="#開發者文件">開發者文件</a>
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#features-in-detail">Features</a> ·
+  <a href="#rate-limits-and-account-safety">Account Safety</a> ·
+  <a href="#troubleshooting">Troubleshooting</a> ·
+  <a href="#developer-docs">Developer Docs</a>
 </p>
 
 > [!WARNING]
-> **使用前請注意**：自動化操作可能違反 Threads／Meta 的使用條款，導致觸及降低、功能受限或帳號停權，風險由使用者自行承擔。請先用小號、低頻率測試。完整條款見[免責聲明](#disclaimer免責聲明)。
+> **Read before use**: automating Threads may violate the Threads / Meta Terms of Service and can lead to reduced reach, feature restrictions, or account suspension. You use this tool at your own risk. Start with a secondary account at a low frequency. See the full [Disclaimer](#disclaimer).
 
-## 特色
+> [!NOTE]
+> The app interface is in **Traditional Chinese**, and the browser automation expects the **Traditional Chinese** Threads web interface (buttons are matched by their Chinese labels). UI labels quoted below are given in Chinese with an English translation.
 
-- **AI 自動發文**：設定主題與風格，AI 每天在指定時段內隨機挑時間發 N 篇，可選全自動或審核後才發。
-- **手動排程**：自己寫或請 AI 一次產生 1～5 篇讓你挑，可附圖片或影片（最多 10 個），立即發或指定時間發。
-- **關鍵字海巡**：搜尋最新或最相關的貼文，依讚數門檻篩選；AI 先判斷適不適合留言，適合才寫。
-- **送出佇列**：每個帳號每小時最多 N 則留言，間隔自動隨機分散，模擬真人節奏。
-- **完整紀錄**：發文紀錄附 Threads 貼文連結，留言紀錄可審核、修改、AI 重寫、重試；刪除前都會二次確認。
-- **多帳號**：每個帳號一個獨立的 Chrome 設定檔，登入一次就會記住，cookie 互不干擾。
-- **四種 AI 來源**：Claude 或 ChatGPT 訂閱登入（不另外計費），或 Claude／OpenAI API Key。
-- **防重複**：AI 寫的內容會和近期內容比相似度，太像就重寫；海巡看過的貼文不會再看。
-- **控制台介面**：深色儀表板，即時顯示引擎狀態、14 天發文／留言趨勢、處理管線與執行紀錄。
-- **AI 用量與額度**：記錄每次 AI 呼叫的 token 用量；Claude 訂閱可看到 5 小時與每週額度使用率，API Key 可看到速率限制剩餘量。
-- **資料全在本機**：帳號、貼文、留言、金鑰都存在 `data/`，不經過任何第三方伺服器（只有 AI 寫文時會把提示詞送到你選的 AI 服務）。
+## Highlights
 
----
-
-## 快速開始
-
-1. 安裝 [Python 3.10 以上](https://www.python.org/downloads/)（安裝時勾選「Add Python to PATH」）與 Google Chrome。
-2. 雙擊 **`啟動.bat`**。第一次會自動安裝套件（約 1～2 分鐘），之後直接開啟桌面視窗。
-3. 到「**設定**」選一種 AI 服務，完成登入或填入金鑰，按「測試」確認可用。
-4. 到「**帳號**」新增帳號 → 按「開啟瀏覽器登入」→ 在跳出的專屬瀏覽器登入 Threads → 按「檢查登入」。
-5. 到「**自動發文**」或「**自動海巡**」建立規則，確認左下角顯示「**自動執行中**」即可。
-
-每個步驟的細節見[安裝與前置設定](#安裝與前置設定)。
+- **AI auto-posting** — give it topics and a writing style; the AI publishes N posts a day at random times within your chosen hours. Fully automatic, or held for your review first.
+- **Manual scheduling** — write your own post or let the AI draft 1–5 options, attach up to 10 images or videos, then publish now or at a set time.
+- **Keyword patrol** — searches Threads for the latest or most relevant posts, filters by like count, lets the AI decide whether a post is worth replying to, and writes the reply.
+- **Send queue** — caps replies per account per hour and spreads them out with random intervals to mimic human pacing.
+- **Full history** — posted items link back to Threads; replies can be reviewed, edited, rewritten by AI, or retried. Every delete asks for confirmation.
+- **Multi-account** — each account runs in its own Chrome profile. Log in once and it stays logged in, with no cookie overlap.
+- **Four AI sources** — Claude or ChatGPT via your existing subscription (no extra cost), or a Claude / OpenAI API key.
+- **Duplicate guard** — new text is compared against recent output and rewritten if too similar; patrolled posts are never revisited.
+- **Dashboard console** — dark control-panel UI with live engine status, a 14-day posting/reply chart, a processing pipeline view, and a terminal-style log. Icons and animations are pure SVG.
+- **AI usage & quota** — every AI call is metered. See token usage per day and month, Claude subscription 5-hour / weekly quota utilization, and API rate-limit headroom.
+- **Local-first** — accounts, posts, replies, and keys live in `data/` on your machine. Nothing goes through a third-party server, except prompts sent to the AI provider you pick.
 
 ---
 
-## 系統需求
+## Quick Start
 
-| 項目 | 需求 |
-| --- | --- |
-| 作業系統 | Windows 10 / 11（主要支援平台） |
-| Python | 3.10 以上（開發環境為 3.13） |
-| 瀏覽器 | Google Chrome 或 Microsoft Edge（程式會自動尋找） |
-| AI 服務 | 四選一，見[AI 服務設定](#2-設定-ai-服務) |
-| Threads 介面語言 | **繁體中文**（網頁操作以中文按鈕文字比對，見[開發者文件](#開發者文件)） |
+1. Install [Python 3.10+](https://www.python.org/downloads/) (tick **Add Python to PATH**) and Google Chrome.
+2. Double-click **`啟動.bat`** (Launch). The first run installs dependencies (about 1–2 minutes), then the desktop window opens.
+3. Go to **設定 (Settings)**, pick an AI source, sign in or paste a key, and press **測試 AI (Test AI)**.
+4. Go to **帳號 (Accounts)** → add an account → **開啟瀏覽器登入 (Open browser to log in)** → log in to Threads in the dedicated window → **檢查登入 (Check login)**.
+5. Create a rule under **自動發文 (Auto-post)** or **自動海巡 (Patrol)**, and make sure the **排程引擎 (Scheduler engine)** in the bottom-left shows **運作中 (Running)**.
 
----
-
-## 功能
-
-點擊各項目展開詳細說明。
-
-<details>
-<summary><b>總覽</b></summary>
-
-- **目前狀態**：正在做什麼（例如「海巡中 · 搜尋「愛情」（關鍵字 1 / 2）· 已寫 1 / 3 則」）、哪個帳號、已進行多久；待命時顯示下一件事與倒數。
-- **接下來**：自動發文、排程貼文、海巡、留言佇列各自的下一次預計時間。
-
-- 今日發文、排程中、今日留言、留言佇列四個指標，附 14 天迷你趨勢線。
-- **14 天活動圖**：每天發文與留言數，滑鼠移上去看當天數字。
-- **處理管線**：留言與貼文各狀態（已送出、待送出、待審核、失敗…）的數量比例。
-- **AI 用量與額度**：見「設定」說明。
-- 新手引導清單：AI 設定、新增帳號、建立規則，全部完成後自動隱藏。
-- **執行紀錄**：即時顯示背景工作的每一步與錯誤（保留最近 300 筆）。
-- 左下角「排程引擎」開關可以隨時暫停或啟動全部自動工作；頂部系統列顯示引擎狀態、AI 來源、已登入帳號數與時間。
-
-</details>
-
-<details>
-<summary><b>帳號</b></summary>
-
-- 新增、改名、刪除帳號（刪除前會確認；海巡任務、自動發文規則與未發出的排程會一併刪除，瀏覽器登入資料保留）。
-- 「開啟瀏覽器登入」會用該帳號專屬的 Chrome 設定檔（`data/profiles/acc_<id>`）開啟 Threads，登入一次就會記住。
-- 「檢查登入」會確認登入狀態，並抓取 `@使用者名稱`（發文紀錄的貼文連結需要它）。
-
-</details>
-
-<details>
-<summary><b>自動發文</b></summary>
-
-每個帳號一組規則：
-
-| 設定 | 說明 |
-| --- | --- |
-| 主題 | 可以填多個，AI 每次挑一個寫 |
-| 風格 | 內建 10 種範本（老闆親自經營、專業知識分享、幽默吐槽、懶人包清單…），點一下帶入後可再修改，也可以完全自己寫 |
-| 每天篇數 | 超過 5 篇會出現提醒，超過 15 篇會強烈警告 |
-| 發文時段 | 開始與結束小時，在時段內隨機挑時間 |
-| 篇幅 | 短、中、長 |
-| 發文方式 | **自動發出**，或**審核後才發**（放到「發文紀錄 → 待審核」） |
-| 固定附圖 | 選填，每篇都會附上 |
-
-</details>
-
-<details>
-<summary><b>手動排程</b></summary>
-
-- 左邊撰寫，字數上限 500（符合 Threads 限制），即時顯示字數。
-- 「**AI 幫我寫**」：輸入主題、風格（可點 10 種內建範本帶入再修改）、篇數（1～5）、篇幅，挑一篇帶入。
-- 附件：圖片或影片（mp4 / mov / webm），最多 10 個。
-- 發文時間：立即，或指定日期時間。
-- 右邊列出待審核、排程中、已發佈、失敗的貼文，可立即發、編輯、刪除。
-
-</details>
-
-<details>
-<summary><b>發文紀錄</b></summary>
-
-集中顯示自動發文與手動排程的所有貼文，預設開在「已發佈」。
-
-- **分頁**：已發佈、排程中、待審核、失敗，各自顯示數量。
-- **來源篩選**：全部、AI 自動發文、手動排程。
-- **貼文連結**：發佈成功後，程式會到該帳號的個人檔案頁，用內文比對找到剛發的貼文並存下網址。點「在 Threads 查看」直接開啟。
-- **補上連結**：較早發的、沒有連結的貼文，可以在「已發佈」按「補上連結」批次補齊。
-- **刪除確認**：刪除前會顯示貼文開頭讓你確認。已發佈的貼文只會刪除本機紀錄，**不會**刪除 Threads 上的貼文。
-
-> 連結比對以內文開頭約 20 個字為準。已刪除或太舊捲不到的貼文會找不到；開頭完全相同的多篇貼文可能會對錯。
-
-</details>
-
-<details>
-<summary><b>自動海巡</b></summary>
-
-每個任務包含：
-
-| 設定 | 說明 |
-| --- | --- |
-| 關鍵字 | 可多個，依序搜尋 |
-| 搜尋排序 | 「最近」或「最相關」 |
-| 留言策略 | AI 寫留言時的語氣與立場；內建 10 種範本（真誠參與討論、專業建議、同理共鳴、好奇追問…），點一下帶入後可再修改 |
-| 留言篇幅 | **短**（1 句、20 字內）、**中**（1～2 句、40 字內）、**長**（2～4 句、60～120 字，會分享經驗或看法） |
-| 最低讚數 | 低於門檻的貼文略過 |
-| 執行間隔 | 幾分鐘跑一次 |
-| 每次最多 | 每次執行最多留幾則 |
-| 留言方式 | **自動送出**，或**審核後才送出**（放到「留言紀錄 → 待審核」） |
-| 附圖 | 選填，會改用完整回覆視窗附上 |
-
-AI 會先判斷貼文適不適合留言（例如不相關、敏感或純廣告），不適合就標為「略過」。任務卡片上可以「立即執行」、編輯或刪除（刪除前會確認，已產生的留言紀錄會保留）。
-
-</details>
-
-<details>
-<summary><b>留言紀錄</b></summary>
-
-預設開在「已送出」。
-
-| 分頁 | 可以做的事 |
-| --- | --- |
-| 待審核 | 修改、AI 重寫、拒絕、核准，或「全部核准」 |
-| 待送出 | 顯示下一則預計送出時間；送出前可修改、AI 重寫、取消 |
-| 已送出 | 查看留言內容、原貼文與送出時間 |
-| 失敗 | 查看錯誤原因，修改後重試 |
-| 略過／取消 | AI 判斷不適合的可以選「還是要留言」；取消的可以恢復送出 |
-
-</details>
-
-<details>
-<summary><b>設定</b></summary>
-
-- **AI 服務與模型**：四種來源切換，模型清單自動偵測。
-- **AI 用量與額度**：今日／本月呼叫次數與 token，以及最近 14 天每日用量。額度依來源而定：
-
-  | 來源 | 顯示的額度 |
-  |---|---|
-  | Claude 訂閱登入 | 5 小時、每週額度使用率與重置時間，另附本月等值 API 費用（僅供參考，訂閱不另計費） |
-  | ChatGPT 訂閱登入 | 讀取你最近一次在 Codex 互動模式留下的 5 小時、每週使用率（自動執行時 Codex 不回報額度） |
-  | Claude／OpenAI API Key | 每分鐘速率限制剩餘量；帳戶儲值餘額官方沒有開放金鑰查詢，請到官方後台查看 |
-
-- **每小時留言上限**：每個帳號分開計算，預設 6 則。
-- **品牌定位**：帳號的定位、語氣與禁忌，AI 寫文與留言都會參考。
-
-</details>
+Details for each step are in [Installation & Setup](#installation--setup).
 
 ---
 
-## 安裝與前置設定
+## Requirements
 
-### 1. 安裝與啟動
+| Item | Requirement |
+| --- | --- |
+| OS | Windows 10 / 11 (primary platform) |
+| Python | 3.10 or later (developed on 3.13) |
+| Browser | Google Chrome or Microsoft Edge (detected automatically) |
+| AI | One of four sources, see [AI setup](#2-set-up-an-ai-source) |
+| Threads UI language | **Traditional Chinese** (see [Developer Docs](#developer-docs)) |
 
-**一鍵啟動（建議）**：雙擊 `啟動.bat`。啟動器會檢查套件，缺了才安裝，然後用 `pythonw` 在背景執行，不會留下黑色主控台視窗。
+---
 
-**手動啟動**：
+## Features in Detail
+
+Click an item to expand.
+
+<details>
+<summary><b>Overview dashboard (總覽)</b></summary>
+
+- **Engine status** — an animated radar shows what the engine is doing right now (for example, "Patrolling · searching keyword 1 / 2 · drafted 1 / 3 replies"), which account, and for how long. When idle it shows the next job and a countdown.
+- **Up next** — a timeline of the next auto-post, scheduled post, patrol run, and queued reply.
+- **KPI tiles** — posts today, scheduled posts, replies today, and the reply queue, each with a 14-day sparkline.
+- **14-day activity chart** — daily posts and replies; hover for exact numbers.
+- **Pipeline** — how many replies and posts are in each state (sent, queued, pending review, failed, skipped).
+- **AI usage & quota** — see the Settings section below.
+- **Run log** — a live, terminal-style feed of every background step and error (last 300 entries).
+- **Onboarding checklist** — AI setup, add an account, create rules. Hidden once everything is done.
+- The top system bar shows engine state, AI source, logged-in accounts, and a clock. The bottom-left switch pauses or resumes all automation.
+
+</details>
+
+<details>
+<summary><b>Accounts (帳號)</b></summary>
+
+- Add, rename, and delete accounts. Deleting asks for confirmation and also removes that account's patrol tasks, auto-post rule, and unsent scheduled posts; the browser profile is kept.
+- **Open browser to log in** launches Threads in the account's dedicated Chrome profile (`data/profiles/acc_<id>`).
+- **Check login** verifies the session and fetches the `@username` (needed for post links).
+
+</details>
+
+<details>
+<summary><b>Auto-post (自動發文)</b></summary>
+
+One rule per account:
+
+| Setting | Description |
+| --- | --- |
+| Topics | One per line; the AI picks one at random each time and avoids repeating recent content |
+| Writing style | 10 built-in presets (owner's diary, expert tips, humorous rant, listicle, storytelling…). Click to insert, then edit freely |
+| Posts per day | A warning appears above 5, a strong warning above 15 |
+| Posting hours | Start and end hour; times are randomized within the window |
+| Length | Short, medium, or long |
+| Mode | **Publish automatically**, or **hold for review** (goes to Post History → Pending review) |
+| Fixed images | Optional, attached to every post |
+
+</details>
+
+<details>
+<summary><b>Manual scheduling (手動排程)</b></summary>
+
+- Compose on the left with a live counter (500-character Threads limit).
+- **AI 幫我寫 (Write it for me)** — enter a topic, optional style (presets available), count (1–5), and length, then pick one draft.
+- Attachments: images or videos (mp4 / mov / webm), up to 10.
+- Publish now or at a specific date and time.
+- The right side lists pending, scheduled, published, and failed posts with publish-now, edit, and delete actions.
+
+</details>
+
+<details>
+<summary><b>Post history (發文紀錄)</b></summary>
+
+All posts from auto-posting and manual scheduling in one place, opening on **Published** by default.
+
+- **Tabs** — published, scheduled, pending review, failed, each with a count.
+- **Source filter** — all, AI auto-post, manual.
+- **Post links** — after publishing, the app visits the account's profile, matches the post by its opening text, and stores the URL. Click to open it on Threads.
+- **Backfill links** — older posts without a link can be matched in bulk from the Published tab.
+- **Delete confirmation** — shows the start of the post first. Deleting a published post only removes the local record; it does **not** delete it from Threads.
+
+> Link matching uses roughly the first 20 characters. Deleted posts or posts too far down the profile won't be found, and posts with identical openings may be mismatched.
+
+</details>
+
+<details>
+<summary><b>Keyword patrol (自動海巡)</b></summary>
+
+Each task has:
+
+| Setting | Description |
+| --- | --- |
+| Keywords | Several allowed, searched in order |
+| Sort | Latest or most relevant |
+| Reply strategy | Tone and stance for replies; 10 built-in presets (genuine discussion, expert advice, empathy, curious follow-up…) |
+| Reply length | **Short** (1 sentence, ~20 chars), **medium** (1–2 sentences, ~40 chars), **long** (2–4 sentences, 60–120 chars, shares experience or opinion) |
+| Minimum likes | Posts below the threshold are skipped |
+| Interval | Minutes between runs |
+| Max per run | Maximum replies per run |
+| Mode | **Send automatically**, or **hold for review** (goes to Reply History → Pending review) |
+| Images | Optional; uses the full reply composer to attach them |
+
+The AI first judges whether a post is a good fit (off-topic, sensitive, or pure ads are skipped). Task cards support run-now, edit, and delete (existing reply records are kept).
+
+</details>
+
+<details>
+<summary><b>Reply history (留言紀錄)</b></summary>
+
+Opens on **Sent** by default.
+
+| Tab | Actions |
+| --- | --- |
+| Pending review | Edit, AI rewrite, reject, approve, or approve all |
+| Queued | Shows the next send time; edit, AI rewrite, or cancel before sending |
+| Sent | Reply text, original post, and send time |
+| Failed | Error reason; edit and retry |
+| Skipped / cancelled | Force a reply on AI-skipped posts, or restore cancelled ones |
+
+</details>
+
+<details>
+<summary><b>Settings (設定)</b></summary>
+
+- **AI source & model** — switch between the four sources; the model list is detected automatically.
+- **AI usage & quota** — calls and tokens today and this month, plus a 14-day daily usage bar chart. Quota information depends on the source:
+
+  | Source | Quota shown |
+  | --- | --- |
+  | Claude subscription | 5-hour and weekly quota utilization with reset times, plus the API-equivalent cost this month (for reference only; the subscription isn't billed extra) |
+  | ChatGPT subscription | 5-hour and weekly utilization read from your most recent interactive Codex session (Codex doesn't report quota in non-interactive mode) |
+  | Claude / OpenAI API key | Per-minute rate-limit headroom from response headers. Prepaid balance isn't exposed to API keys; check the provider's billing page |
+
+- **Hourly reply limit** — per account, default 6.
+- **Brand persona** — positioning, tone, and taboos shared by every post and reply.
+
+</details>
+
+---
+
+## Installation & Setup
+
+### 1. Install and launch
+
+**One-click (recommended)** — double-click `啟動.bat`. The launcher installs missing packages and runs the app with `pythonw`, so no console window stays open.
+
+**Manual**:
 
 ```bash
 pip install -r requirements.txt
 python main.py
 ```
 
-程式會在 `127.0.0.1` 上挑一個空的連接埠啟動，並用 pywebview 開啟桌面視窗；pywebview 開不起來時會改用預設瀏覽器。
+The server binds to a free port on `127.0.0.1` and opens a pywebview desktop window. If pywebview fails, the default browser is used instead.
 
-### 2. 設定 AI 服務
+### 2. Set up an AI source
 
-| 選項 | 計費方式 | 需要 |
+| Option | Billing | Needs |
 | --- | --- | --- |
-| **Claude 訂閱登入**（預設） | 用 Claude Pro 或 Max 訂閱額度，不另外計費 | 本機安裝 [Claude Code](https://claude.com/claude-code) CLI |
-| **ChatGPT 訂閱登入** | 用 ChatGPT Plus 或 Pro 訂閱額度，不另外計費 | 本機安裝 Codex CLI |
-| **Claude API Key** | 依用量計費 | [Anthropic API 金鑰](https://console.anthropic.com/) |
-| **OpenAI API Key** | 依用量計費 | [OpenAI API 金鑰](https://platform.openai.com/) |
+| **Claude subscription** (default) | Uses your Claude Pro / Max quota, no extra cost | [Claude Code](https://claude.com/claude-code) CLI installed locally |
+| **ChatGPT subscription** | Uses your ChatGPT Plus / Pro quota, no extra cost | Codex CLI installed locally |
+| **Claude API key** | Pay per use | [Anthropic API key](https://console.anthropic.com/) |
+| **OpenAI API key** | Pay per use | [OpenAI API key](https://platform.openai.com/) |
 
-- **訂閱登入**：在設定頁按「登入 Claude」或「登入 ChatGPT」，會開一個視窗，照指示在瀏覽器完成登入（ChatGPT 請選「Sign in with ChatGPT」）。
-- **API Key**：貼上金鑰後按「測試」。金鑰只存在本機的 `data/threads.db`。
-- AI 回覆格式不對時會自動重試。
+- **Subscription** — press **登入 Claude** or **登入 ChatGPT** in Settings; a window opens and walks you through browser sign-in (choose "Sign in with ChatGPT" for Codex).
+- **API key** — paste the key and press Test. Keys are stored only in the local `data/threads.db`.
+- Malformed AI responses are retried automatically.
 
-### 3. 登入 Threads 帳號
+### 3. Log in to Threads
 
-1. 「帳號」→「新增帳號」，取一個好認的名字。
-2. 按「**開啟瀏覽器登入**」，會開一個該帳號專屬的 Chrome 視窗。
-3. 在**那個視窗**裡登入 Threads（可以用 Instagram 帳號）。
-4. 回到助手按「**檢查登入**」，顯示「已登入 @使用者名稱」就完成了。
+1. **Accounts** → **Add account**, and give it a recognizable name.
+2. Press **Open browser to log in**. A Chrome window dedicated to that account opens.
+3. Log in to Threads in **that window** (an Instagram login works).
+4. Back in the app, press **Check login**. "Logged in @username" means you're done.
 
 > [!NOTE]
-> 每個帳號的登入狀態都存在自己的瀏覽器設定檔，跟你平常用的 Chrome 完全分開。之後就算關掉瀏覽器，下次也不用再登入。
+> Each account's session lives in its own browser profile, completely separate from your everyday Chrome. You won't need to log in again after closing it.
 
-### 4. 建立自動規則並啟動
+### 4. Create rules and start
 
-- 想定期發文 →「自動發文」
-- 想自動找貼文留言 →「自動海巡」
-- 第一次建議選「**審核後才發**／**審核後才送出**」，確認 AI 寫的內容符合預期後再改成全自動。
+- Regular posting → **Auto-post**
+- Find posts and reply automatically → **Patrol**
+- For the first run, choose **hold for review** so you can check what the AI writes before going fully automatic.
 
 ---
 
-## 頻率限制與帳號安全
+## Rate Limits and Account Safety
 
-Threads 會偵測機器人行為。程式內建以下保護：
+Threads detects bot-like behavior. Built-in safeguards:
 
-| 項目 | 建議值 | 超過時 |
+| Item | Recommended | Above that |
 | --- | --- | --- |
-| 每天發文 | ≤ 5 篇 | 超過 15 篇會出現強烈警告 |
-| 每小時留言 | ≤ 6 則 | 超過 15 則會出現強烈警告 |
+| Posts per day | ≤ 5 | Strong warning above 15 |
+| Replies per hour | ≤ 6 | Strong warning above 15 |
 
-- **隨機化**：發文時間在時段內隨機挑；留言間隔約為 `60 ÷ 每小時上限` 分鐘，再加上隨機變動。
-- **模擬真人**：用真實滑鼠事件點擊、逐字輸入，送出前有「閱讀」停頓。
-- **一次只做一件事**：背景工作依序執行，同一時間只操作一個瀏覽器。
-- **建議**：新帳號先用低頻率跑幾天；內容盡量多元，避免同樣的留言反覆出現。
+- **Randomization** — posting times are random within the window; reply spacing is about `60 ÷ hourly limit` minutes plus jitter.
+- **Human-like input** — real mouse events, character-by-character typing, and a "reading" pause before sending.
+- **One thing at a time** — background jobs run sequentially, driving a single browser at once.
+- **Advice** — run new accounts at a low frequency for a few days, and keep content varied.
 
 ---
 
-## 疑難排解
+## Troubleshooting
 
-| 症狀 | 可能原因與解法 |
+| Symptom | Likely cause and fix |
 | --- | --- |
-| 雙擊 `啟動.bat` 一閃就關 | 沒有安裝 Python，或安裝時沒勾「Add Python to PATH」。重新安裝 Python 並勾選 |
-| 「找不到 Chrome 或 Edge」 | 安裝 Google Chrome |
-| 帳號一直顯示未登入 | 要在「開啟瀏覽器登入」跳出的**那個視窗**登入，不是平常的 Chrome；登入後再按「檢查登入」 |
-| 「找不到『新串文』按鈕」 | 頁面還沒載入完，或 Threads 改版。查看 `data/app.log`，並確認 `app/threads_bot.py` 的選擇器 |
-| 「送出後視窗沒有關閉」 | 網路慢或附件太大，到該帳號的瀏覽器確認是否已發出 |
-| 發文成功但沒有連結 | 到「發文紀錄 → 已發佈」按「補上連結」；提示抓不到使用者名稱時，先到「帳號」按「檢查登入」 |
-| AI 測試失敗 | 訂閱登入：確認 CLI 已安裝並登入；API：確認金鑰正確且有額度 |
-| 留言一直「失敗」 | 貼文可能已刪除或限制回覆，或帳號被限制。先降低每小時上限、暫停一段時間 |
-| AI 一直判斷「不適合留言」 | 關鍵字太廣或風格描述太嚴格。調整關鍵字或留言風格 |
-| 視窗沒出現 | 查看 `data/app.log`；也可以用 `python main.py` 在主控台執行看錯誤訊息 |
+| `啟動.bat` flashes and closes | Python isn't installed or isn't on PATH. Reinstall with **Add Python to PATH** ticked |
+| "Chrome or Edge not found" | Install Google Chrome |
+| Account keeps showing "not logged in" | Log in inside the window opened by **Open browser to log in**, not your normal Chrome, then press **Check login** |
+| "Couldn't find the New thread button" | The page hadn't finished loading, or Threads changed its UI. Check `data/app.log` and the selectors in `app/threads_bot.py` |
+| "Composer didn't close after sending" | Slow network or large attachment. Check the account's browser to see whether it posted |
+| Published but no link | Use **Backfill links** under Post History → Published. If the username is missing, run **Check login** first |
+| AI test fails | Subscription: make sure the CLI is installed and signed in. API: make sure the key is valid and funded |
+| Usage card shows no quota | Make one AI call first (press **Test AI**). For ChatGPT, open `codex` interactively and send any message once |
+| Replies keep failing | The post may be deleted or replies restricted, or the account is limited. Lower the hourly limit and pause for a while |
+| AI keeps skipping posts | Keywords too broad or reply strategy too strict. Adjust them |
+| No window appears | Check `data/app.log`, or run `python main.py` in a console to see the error |
 
-回報問題時請附上錯誤畫面與 `data/app.log` 的相關段落（**不要**附上 `data/` 裡的其他檔案）。
+When reporting an issue, include a screenshot and the relevant part of `data/app.log`. **Do not** share anything else from `data/`.
 
 ---
 
-## 資料與隱私
+## Data and Privacy
 
-| 位置 | 內容 | 注意 |
+| Path | Contents | Note |
 | --- | --- | --- |
-| `data/threads.db` | 帳號、貼文、留言、規則、設定（**含 API 金鑰**） | 不要分享 |
-| `data/profiles/` | 各帳號瀏覽器設定檔（**含 Threads 登入 cookie**） | 外流等於帳號外洩 |
-| `data/uploads/` | 上傳的圖片與影片 | 無 |
-| `data/app.log` | 執行記錄 | 回報問題時可附上相關段落 |
+| `data/threads.db` | Accounts, posts, replies, rules, AI usage, settings (**including API keys**) | Never share |
+| `data/profiles/` | Per-account browser profiles (**including Threads login cookies**) | Leaking this means leaking the accounts |
+| `data/uploads/` | Uploaded images and videos | — |
+| `data/app.log` | Run log | Relevant excerpts are fine to share |
 
-- `data/` 已列在 `.gitignore`，**絕對不要上傳到 GitHub 或分享給別人**。
-- **搬到新電腦**：把整個資料夾（含 `data/`）複製過去即可。
-- **重設**：關掉程式後刪除 `data/`，所有帳號都要重新登入。
+- `data/` is in `.gitignore`. **Never upload it to GitHub or share it.**
+- **Moving to a new PC** — copy the whole folder, including `data/`.
+- **Reset** — close the app and delete `data/`; every account will need to log in again.
 
 ---
 
-## 開發者文件
+## Developer Docs
 
 <details>
-<summary>展開開發者文件（架構、運作流程、資料庫、API、專案結構）</summary>
+<summary>Expand developer docs (architecture, workflow, database, API, project layout)</summary>
 
-### 架構
+### Architecture
 
 ```
 ┌──────────────────┐   HTTP (127.0.0.1)   ┌──────────────────┐   SQLite   ┌────────────┐
-│ 原生 JS 單頁介面  │ ───────────────────► │ FastAPI          │ ─────────► │ threads.db │
-│ pywebview 視窗   │ ◄─────────────────── │ app/server.py    │ ◄───────── │            │
+│ Vanilla JS SPA   │ ───────────────────► │ FastAPI          │ ─────────► │ threads.db │
+│ pywebview window │ ◄─────────────────── │ app/server.py    │ ◄───────── │            │
 └──────────────────┘                      └──────────────────┘            └─────▲──────┘
                                                                                 │
                                           ┌──────────────────┐                  │
-                                          │ 背景排程執行緒    │ ─────────────────┘
+                                          │ Scheduler thread │ ─────────────────┘
                                           │ app/worker.py    │
                                           └───┬──────────┬───┘
-                                  AI 寫文／留言 │          │ 瀏覽器操作
-                                       ┌──────▼───┐ ┌────▼────────────┐  CDP (WebSocket)  ┌───────────────────┐
-                                       │ app/ai.py│ │ threads_bot.py  │ ────────────────► │ Chrome            │
-                                       └──────────┘ │ cdp.py          │                   │ 每帳號獨立設定檔   │
-                                                    └─────────────────┘                   └───────────────────┘
+                               AI posts/replies│          │ Browser automation
+                                       ┌──────▼───┐ ┌────▼────────────┐  CDP (WebSocket)  ┌────────────────────┐
+                                       │ app/ai.py│ │ threads_bot.py  │ ────────────────► │ Chrome             │
+                                       └──────────┘ │ cdp.py          │                   │ one profile/account│
+                                                    └─────────────────┘                   └────────────────────┘
 ```
 
-### 技術組成
+### Stack
 
-| 層 | 技術 | 用途 |
+| Layer | Technology | Purpose |
 | --- | --- | --- |
-| 介面 | 原生 HTML / CSS / JS | 單頁介面，無框架、無建置步驟；圖示全為 inline SVG |
-| 桌面外殼 | [pywebview](https://pywebview.flowrl.com/) | 桌面視窗，失敗時改用瀏覽器 |
-| 後端 | Python + [FastAPI](https://fastapi.tiangolo.com/) + [uvicorn](https://www.uvicorn.org/) | REST API 與靜態檔 |
-| 資料庫 | SQLite | 每次呼叫開新連線，寫入加鎖，避免跨執行緒問題 |
-| 瀏覽器 | Chrome DevTools Protocol + [websocket-client](https://github.com/websocket-client/websocket-client) | 不用 Selenium / Playwright，直接以 `--remote-debugging-port` 操作 |
-| AI | [anthropic](https://github.com/anthropics/anthropic-sdk-python)、[openai](https://github.com/openai/openai-python)、Claude Code CLI、Codex CLI | 寫文、寫留言、判斷適不適合留言 |
+| UI | Vanilla HTML / CSS / JS | Single-page app, no framework or build step; icons, charts, and gauges are inline SVG |
+| Desktop shell | [pywebview](https://pywebview.flowrl.com/) | Desktop window, falls back to the browser |
+| Backend | Python + [FastAPI](https://fastapi.tiangolo.com/) + [uvicorn](https://www.uvicorn.org/) | REST API and static files |
+| Database | SQLite | New connection per call, locked writes, thread-safe |
+| Browser | Chrome DevTools Protocol + [websocket-client](https://github.com/websocket-client/websocket-client) | No Selenium / Playwright; drives Chrome via `--remote-debugging-port` |
+| AI | [anthropic](https://github.com/anthropics/anthropic-sdk-python), [openai](https://github.com/openai/openai-python), Claude Code CLI, Codex CLI | Writing posts and replies, judging reply fit |
 
-### 核心模組（`app/`）
+### Core modules (`app/`)
 
-| 模組 | 職責 |
+| Module | Responsibility |
 | --- | --- |
-| `db.py` | SQLite 結構、啟動時自動升級欄位、設定存取、記錄 |
-| `server.py` | 所有 REST API 與靜態檔服務 |
-| `worker.py` | 背景排程：自動發文、到點發文、海巡、留言佇列 |
-| `threads_bot.py` | Threads 網頁操作：登入檢查、搜尋、發文、回覆、個人頁比對貼文網址 |
-| `cdp.py` | 尋找與啟動 Chrome、DevTools Protocol 封裝（導覽、執行 JS、滑鼠鍵盤事件、上傳檔案） |
-| `ai.py` | 四種 AI 來源整合、提示詞、模型清單偵測、相似度檢查 |
+| `db.py` | SQLite schema, in-place column migrations on startup, settings, logging |
+| `server.py` | All REST endpoints and static file serving |
+| `worker.py` | Background scheduler: auto-post, due posts, patrol, reply queue |
+| `threads_bot.py` | Threads web automation: login check, search, post, reply, profile URL matching |
+| `cdp.py` | Locating and launching Chrome; DevTools Protocol wrapper (navigate, eval JS, mouse/keyboard, file upload) |
+| `ai.py` | Four AI sources, prompts, model detection, similarity check, usage and quota metering |
 
-### 背景排程流程（`worker.py`）
+### Scheduler loop (`worker.py`)
 
-常駐執行緒依序處理，一次只操作一個瀏覽器：
+A single long-running thread handles one browser at a time, in order:
 
-1. **自動發文規則**：到了 `next_at` 就請 AI 寫一篇，排進 `posts`（審核模式設為 `pending`），再隨機挑下一次時間。
-2. **到點貼文**：發出 `scheduled_at` 已到的貼文 → 到個人頁比對內文 → 記下 `url`。
-3. **海巡任務**：到了間隔時間 → 搜尋關鍵字 → 略過 `seen` 裡的貼文 → AI 判斷並寫留言 → 排進 `comments`。
-4. **留言佇列**：依每帳號每小時上限，送出 `approved` 的留言。
+1. **Auto-post rules** — when `next_at` is reached, ask the AI for a post, queue it in `posts` (`pending` in review mode), and pick the next random time.
+2. **Due posts** — publish posts whose `scheduled_at` has passed → match the post on the profile → store its `url`.
+3. **Patrol tasks** — when the interval elapses → search keywords → skip posts in `seen` → AI judges and drafts → queue in `comments`.
+4. **Reply queue** — send `approved` replies within the per-account hourly limit.
 
-程式中斷時卡在 `sending` 的項目，下次啟動會自動恢復成待發狀態。
+Items stuck in `sending` after a crash are restored to their pending state on the next start.
 
-### Threads DOM 對照（`threads_bot.py`）
+### AI usage metering (`ai.py`)
 
-選擇器於 2026-11-27 實地確認，記錄在 `threads_bot.py` 檔頭。**Threads 改版時主要調整這個檔案。**
-
-| 操作 | 選擇器 |
+| Source | How usage is captured |
 | --- | --- |
-| 貼文容器 | `div[data-pressable-container="true"]`，內含 `a[href="/@user/post/<code>"]` 與 `<time datetime>` |
-| 搜尋排序 | `a[aria-label="最近"]` / `a[aria-label="最相關"]` |
-| 發文 | 「新串文」或「有什麼新鮮事？」按鈕（必須真實滑鼠點擊）→ `div[role="dialog"]` 內的 contenteditable 與「發佈」按鈕 |
-| 回覆框 | `[contenteditable][role="textbox"]`，`aria-placeholder` 以「回覆」開頭 |
-| 回覆送出 | 同區塊內 svg `<title>` 為「回覆」的按鈕 |
-| 附圖回覆 | `[aria-label="展開撰寫工具"]` 開完整視窗 |
+| Claude Code CLI | `claude -p --output-format stream-json --verbose`: the `result` event gives tokens and `total_cost_usd`; the `rate_limit_event` gives `five_hour` / `seven_day` utilization |
+| Codex CLI | `codex exec --json`: the `turn.completed` event gives tokens. Quota is read (read-only) from the newest `rate_limits` entry in `~/.codex/sessions` |
+| Claude API | `with_raw_response`: `usage` plus `anthropic-ratelimit-*` headers |
+| OpenAI API | `with_raw_response`: `usage` plus `x-ratelimit-*` headers |
 
-### 資料庫結構（`data/threads.db`）
+Each call is written to the `ai_usage` table; the latest quota snapshot is stored in `settings` as `ai_limits_<provider>`.
 
-| 資料表 | 用途 | 重要欄位 |
+### Threads DOM map (`threads_bot.py`)
+
+Selectors were verified on 2026-11-27 and are documented at the top of `threads_bot.py`. **When Threads changes its UI, this is the file to update.**
+
+| Action | Selector |
+| --- | --- |
+| Post container | `div[data-pressable-container="true"]` containing `a[href="/@user/post/<code>"]` and `<time datetime>` |
+| Search sort | `a[aria-label="最近"]` (Latest) / `a[aria-label="最相關"]` (Most relevant) |
+| New post | The "新串文" or "有什麼新鮮事？" button (requires a real mouse click) → contenteditable and "發佈" button inside `div[role="dialog"]` |
+| Reply box | `[contenteditable][role="textbox"]` whose `aria-placeholder` starts with "回覆" |
+| Send reply | The button in the same block whose svg `<title>` is "回覆" |
+| Reply with images | `[aria-label="展開撰寫工具"]` opens the full composer |
+
+### Database (`data/threads.db`)
+
+| Table | Purpose | Key columns |
 | --- | --- | --- |
-| `accounts` | 帳號 | `name`、`username`、`logged_in`、`checked_at` |
-| `posts` | 貼文 | `text`、`images`、`scheduled_at`、`status`（`pending` / `scheduled` / `sending` / `sent` / `failed`）、`source`（`manual` / `auto`）、`posted_at`、`url` |
-| `autopost` | 自動發文規則（每帳號一筆） | `topics`、`persona`、`per_day`、`start_hour`、`end_hour`、`length`、`review`、`next_at` |
-| `tasks` | 海巡任務 | `keywords`、`recent`、`length`（`短` / `中` / `長`）、`mode`（`auto` / `review`）、`interval_min`、`max_per_run`、`min_likes`、`last_run` |
-| `comments` | 留言 | `post_url`、`author`、`post_text`、`draft`、`status`（`pending` / `approved` / `sending` / `sent` / `failed` / `skipped` / `rejected`）、`sent_at` |
-| `seen` | 海巡看過的貼文 | `(account_id, post_url)` |
-| `logs` | 執行紀錄 | `ts`、`level`、`msg` |
-| `settings` | 鍵值設定 | AI 來源、金鑰、模型、每小時上限、品牌定位 |
+| `accounts` | Accounts | `name`, `username`, `logged_in`, `checked_at` |
+| `posts` | Posts | `text`, `images`, `scheduled_at`, `status` (`pending` / `scheduled` / `sending` / `sent` / `failed`), `source` (`manual` / `auto`), `posted_at`, `url` |
+| `autopost` | Auto-post rule (one per account) | `topics`, `persona`, `per_day`, `start_hour`, `end_hour`, `length`, `review`, `next_at` |
+| `tasks` | Patrol tasks | `keywords`, `recent`, `length` (`短` / `中` / `長`), `mode` (`auto` / `review`), `interval_min`, `max_per_run`, `min_likes`, `last_run` |
+| `comments` | Replies | `post_url`, `author`, `post_text`, `draft`, `status` (`pending` / `approved` / `sending` / `sent` / `failed` / `skipped` / `rejected`), `sent_at` |
+| `seen` | Patrolled posts | `(account_id, post_url)` |
+| `ai_usage` | One row per AI call | `ts`, `provider`, `model`, `input_tokens`, `output_tokens`, `cost_usd`, `ok` |
+| `logs` | Run log | `ts`, `level`, `msg` |
+| `settings` | Key-value settings | AI source, keys, models, hourly limit, brand persona, quota snapshots |
 
-欄位升級寫在 `db.init()`：用 `PRAGMA table_info` 檢查，缺了才 `ALTER TABLE`。新增欄位請照同樣模式。
+Migrations live in `db.init()`: check with `PRAGMA table_info` and `ALTER TABLE` only when a column is missing. Follow the same pattern for new columns.
 
-### API 一覽
+### API
 
-伺服器只監聽 `127.0.0.1`。
+The server listens on `127.0.0.1` only.
 
-| 方法 | 路徑 | 說明 |
+| Method | Path | Description |
 | --- | --- | --- |
-| GET | `/api/state` | 總覽統計與執行狀態 |
-| POST | `/api/worker/toggle` | 啟動或暫停背景排程 |
-| GET / POST | `/api/accounts` | 列出或新增帳號 |
-| PUT / DELETE | `/api/accounts/{id}` | 修改或刪除帳號 |
-| POST | `/api/accounts/{id}/open` · `/close` · `/check` | 開或關瀏覽器、檢查登入 |
-| GET / POST | `/api/posts` | 列出或新增貼文 |
-| PUT / DELETE | `/api/posts/{id}` | 編輯或刪除貼文 |
-| POST | `/api/posts/{id}/now` | 立即發出（或重試、核准） |
-| POST | `/api/posts/find_urls` | 替沒有連結的已發佈貼文補上網址 |
-| POST | `/api/upload` · GET `/api/file` | 上傳或讀取附件 |
-| POST | `/api/ai/posts` | AI 產生貼文 |
-| POST | `/api/schedule/plan` | 產生排程時間 |
-| GET / PUT | `/api/autopost` · `/api/autopost/{account_id}` | 自動發文規則 |
-| GET / POST | `/api/tasks` | 列出或新增海巡任務 |
-| PUT / DELETE | `/api/tasks/{id}` | 修改或刪除海巡任務 |
-| POST | `/api/tasks/{id}/run` | 立即執行海巡 |
-| GET | `/api/comments?status=` | 依狀態列出留言 |
-| PUT | `/api/comments/{id}` | 修改留言 |
-| POST | `/api/comments/{id}/retry` · `/cancel` · `/redraft` | 核准或重試、取消、AI 重寫 |
-| POST | `/api/comments/approve_all` | 全部核准 |
-| GET / PUT | `/api/settings` | 設定 |
-| GET | `/api/ai/status` | CLI 安裝與登入狀態 |
-| POST | `/api/ai/login` · `/models` · `/test` | AI 登入、模型清單、測試 |
-| GET | `/api/logs?after=` | 增量讀取執行紀錄 |
+| GET | `/api/state` | Live overview counters and engine activity |
+| GET | `/api/stats?days=` | Daily posts/replies series and status totals for the dashboard |
+| POST | `/api/worker/toggle` | Start or pause the scheduler |
+| GET / POST | `/api/accounts` | List or add accounts |
+| PUT / DELETE | `/api/accounts/{id}` | Rename or delete an account |
+| POST | `/api/accounts/{id}/open` · `/close` · `/check` | Open or close the browser, check login |
+| GET / POST | `/api/posts` | List or add posts |
+| PUT / DELETE | `/api/posts/{id}` | Edit or delete a post |
+| POST | `/api/posts/{id}/now` | Publish now (also retry / approve) |
+| POST | `/api/posts/find_urls` | Backfill links for published posts |
+| POST | `/api/upload` · GET `/api/file` | Upload or read attachments |
+| POST | `/api/ai/posts` | Generate posts with AI |
+| POST | `/api/schedule/plan` | Generate schedule times |
+| GET / PUT | `/api/autopost` · `/api/autopost/{account_id}` | Auto-post rules |
+| GET / POST | `/api/tasks` | List or add patrol tasks |
+| PUT / DELETE | `/api/tasks/{id}` | Edit or delete a patrol task |
+| POST | `/api/tasks/{id}/run` | Run a patrol now |
+| GET | `/api/comments?status=` | List replies by status |
+| PUT | `/api/comments/{id}` | Edit a reply |
+| POST | `/api/comments/{id}/retry` · `/cancel` · `/redraft` | Approve or retry, cancel, AI rewrite |
+| POST | `/api/comments/approve_all` | Approve all pending replies |
+| GET / PUT | `/api/settings` | Settings |
+| GET | `/api/ai/status` | CLI install and login status |
+| GET | `/api/ai/usage?days=` | AI usage for the current source plus quota windows |
+| POST | `/api/ai/login` · `/models` · `/test` | AI sign-in, model list, test call |
+| GET | `/api/logs?after=` | Incremental run log |
 
-### 開發注意事項
+### Development notes
 
-- 改 `web/` 只要重新整理視窗；改 `app/` 要重開程式。
-- 前端每隔幾秒自動重畫列表；使用者正在輸入或開著對話框時會跳過，避免打斷。
-- 所有瀏覽器操作集中在 `threads_bot.py`，按鈕文字比對以**繁體中文**介面為準。
-- 刪除類操作一律走 `confirmDelete()` 二次確認，不使用瀏覽器原生 `confirm()`。
+- Changes under `web/` only need a window refresh; changes under `app/` need an app restart.
+- The front end redraws lists every few seconds but skips it while you're typing or a dialog is open.
+- All browser automation lives in `threads_bot.py`; button text matching assumes the **Traditional Chinese** Threads UI.
+- Every destructive action goes through `confirmDelete()`, never the native `confirm()`.
 
-### 專案結構
+### Project layout
 
 ```
-Threads自動助手/
-├── 啟動.bat              # 雙擊啟動
-├── launcher.py           # 檢查並安裝套件，以無主控台模式啟動 main.py
-├── main.py               # 進入點：初始化 DB、啟動 worker 與 API、開視窗
+threads-auto-helper/
+├── 啟動.bat              # Double-click to launch
+├── launcher.py           # Installs missing packages, starts main.py without a console
+├── main.py               # Entry point: init DB, start worker and API, open window
 ├── requirements.txt
 ├── app/
-│   ├── db.py             # SQLite 結構、自動升級、設定、記錄
+│   ├── db.py             # Schema, migrations, settings, logging
 │   ├── server.py         # FastAPI REST API
-│   ├── worker.py         # 背景排程
-│   ├── threads_bot.py    # Threads 網頁操作
-│   ├── cdp.py            # Chrome DevTools Protocol 封裝
-│   └── ai.py             # AI 整合
+│   ├── worker.py         # Background scheduler
+│   ├── threads_bot.py    # Threads web automation
+│   ├── cdp.py            # Chrome DevTools Protocol wrapper
+│   └── ai.py             # AI integration and usage metering
 ├── web/
 │   ├── index.html
-│   ├── app.js            # 單頁介面
+│   ├── app.js            # Single-page UI
 │   └── app.css
-└── data/                 # 執行時產生，不納入版控
+└── data/                 # Created at runtime, not version-controlled
     ├── threads.db
     ├── app.log
-    ├── profiles/         # 各帳號瀏覽器設定檔
-    └── uploads/          # 上傳的附件
+    ├── profiles/         # Per-account browser profiles
+    └── uploads/          # Uploaded attachments
 ```
 
 </details>
 
 ---
 
-## 版本
+## Versioning
 
-目前版本寫在 `app/__init__.py`，介面左上角與總覽頁都會顯示。各版本的變更見 [CHANGELOG.md](CHANGELOG.md)。
+The current version is defined in `app/__init__.py` and shown in the top-left of the app. See [CHANGELOG.md](CHANGELOG.md) (Traditional Chinese) for release notes.
 
 ---
 
 ## License
 
-本專案採用 **MIT License** 授權釋出，詳見 [LICENSE](LICENSE)。
+Released under the **MIT License**. See [LICENSE](LICENSE).
 
-允許自由使用、修改、再散佈與商業利用，惟須保留原始著作權與授權聲明。
-
----
-
-## Disclaimer（免責聲明）
-
-### 1. 平台條款與帳號風險
-
-本工具透過瀏覽器自動化操作 Threads 網頁。自動發文、自動留言等行為可能違反 Threads／Meta 的服務條款或社群守則，導致貼文觸及降低、功能限制、帳號暫停或永久停權。**開發者對因使用本工具造成的任何帳號損失或衍生糾紛，概不負責。**
-
-### 2. AI 產生內容
-
-貼文與留言由第三方 AI 服務產生，可能出現事實錯誤、不當用語或與原貼文脈絡不符的內容。建議使用「審核後才發／才送出」模式，**使用者須對以自己帳號發出的所有內容負完全責任。**
-
-### 3. 禁止用途
-
-請勿將本工具用於垃圾訊息、騷擾、詐騙、散布不實資訊、冒充他人、操縱輿論或任何違法行為。
-
-### 4. 資料安全
-
-本工具將登入 cookie 與 API 金鑰以明文存在本機 `data/` 資料夾。使用者應自行保護電腦與該資料夾的安全；因電腦遭入侵、資料夾外流所造成的損失，由使用者自行承擔。
-
-### 5. 使用者責任
-
-使用者應自行遵守所在地之法律法規，包括但不限於《個人資料保護法》《著作權法》《公平交易法》。任何因濫用、誤用或違法使用本工具所引發之法律糾紛、民事賠償或刑事責任，均由使用者個人承擔。
+You may use, modify, redistribute, and use it commercially, provided the copyright and license notice are retained.
 
 ---
 
-**使用本軟體，即視為您已完整閱讀並同意上述全部免責條款。**
+## Disclaimer
 
-<p align="right"><a href="#top">回到頂端</a></p>
+### 1. Platform terms and account risk
+
+This tool automates the Threads website through a browser. Automated posting and replying may violate the Threads / Meta Terms of Service or Community Guidelines, which can result in reduced reach, feature restrictions, or temporary or permanent suspension. **The developer is not responsible for any account loss or dispute arising from use of this tool.**
+
+### 2. AI-generated content
+
+Posts and replies are generated by third-party AI services and may contain factual errors, inappropriate wording, or responses that miss the original post's context. Review mode is recommended. **You are fully responsible for everything published from your accounts.**
+
+### 3. Prohibited use
+
+Do not use this tool for spam, harassment, fraud, misinformation, impersonation, opinion manipulation, or any unlawful purpose.
+
+### 4. Data security
+
+Login cookies and API keys are stored in plain text in the local `data/` folder. You are responsible for securing your computer and that folder; any loss caused by a compromised machine or leaked folder is your own.
+
+### 5. User responsibility
+
+You must comply with the laws and regulations of your jurisdiction, including but not limited to personal data protection, copyright, and fair trade laws. Any legal dispute, civil liability, or criminal liability resulting from misuse or unlawful use of this tool rests solely with the user.
+
+---
+
+**By using this software, you acknowledge that you have read and agree to this entire disclaimer.**
+
+<p align="right"><a href="#top">Back to top</a></p>
