@@ -131,13 +131,25 @@ def _ask_claude_cli(system: str, prompt: str) -> str:
     exe = _cli("claude")
     if not exe:
         raise AIError("找不到 Claude Code，請先安裝（npm i -g @anthropic-ai/claude-code）")
+    # Windows 的 claude 是 claude.CMD，多行參數經過 cmd.exe 會在第一個換行被截斷，
+    # 所以 system prompt 一律寫成檔案再用 --system-prompt-file 傳
+    os.makedirs(WORK_DIR, exist_ok=True)
+    sys_file = os.path.join(WORK_DIR, f"system_{uuid.uuid4().hex}.txt")
+    with open(sys_file, "w", encoding="utf-8") as f:
+        f.write(system)
     # stream-json 只取最終 result（避免推理過程混進文字），順便拿用量與訂閱額度
     args = [exe, "-p", "--output-format", "stream-json", "--verbose", "--tools", "", "--no-session-persistence",
-            "--strict-mcp-config", "--system-prompt", system]
+            "--strict-mcp-config", "--system-prompt-file", sys_file]
     model = db.get_setting("cli_model").strip()
     if model:
         args += ["--model", model]
-    r = _run(args, prompt)
+    try:
+        r = _run(args, prompt)
+    finally:
+        try:
+            os.remove(sys_file)
+        except OSError:
+            pass
     raw = r.stdout.decode("utf-8", "replace").strip()
     out, failed, data, windows = "", True, {}, []
     for line in raw.splitlines():
@@ -526,6 +538,12 @@ BASE_STYLE = """你在台灣經營 Threads（脆）帳號。寫作規則：
 - 不要用 emoji 開頭，不要堆砌 hashtag（最多 1 個，可以不用）。
 - 不要寫「身為一個…」「總而言之」這類 AI 腔。"""
 
+IDENTITY_RULE = ("\n\n身分規則（最優先）：你的身分、性別、年齡、經歷一律以上面的設定為準，從頭到尾保持一致。"
+                 "不要因為原文作者或讀者的身分就改用他們的立場說話。"
+                 "分享親身經驗、提到伴侶或家人時，要符合這個身分（例如設定是男性，就說女友、老婆或前女友，"
+                 "不會說「我男友」「我老公」，也不會用女生的口吻）。設定沒寫性別時，避免透露性別。"
+                 "設定裡的禁止事項（例如不用表情符號）一定要遵守。")
+
 
 def _tagged(text: str, tag: str) -> list[str]:
     """只取 <tag>...</tag> 內的文字，避免模型的思考過程混進來。"""
@@ -535,7 +553,8 @@ def _tagged(text: str, tag: str) -> list[str]:
 def write_posts(topic: str, persona: str, count: int = 3, length: str = "中", avoid: list[str] | None = None) -> list[str]:
     brand = db.get_setting("brand_persona")
     length_hint = {"短": "每篇 30 字以內", "中": "每篇 60～150 字", "長": "每篇 200～400 字，可分段"}.get(length, "每篇 60～150 字")
-    system = BASE_STYLE + (f"\n\n帳號定位：{brand}" if brand else "") + (f"\n\n本次風格：{persona}" if persona else "")
+    system = (BASE_STYLE + (f"\n\n帳號定位：{brand}" if brand else "") + (f"\n\n本次風格：{persona}" if persona else "")
+              + (IDENTITY_RULE if brand or persona else ""))
     prompt = (f"主題：{topic}\n\n請寫 {count} 篇彼此角度不同的 Threads 貼文，{length_hint}，每篇不超過 500 字。"
               "容易引起留言互動（例如結尾拋一個問題），但不要每篇都同一招。\n"
               "每篇貼文完整放在 <post> 和 </post> 之間，標籤外面不要寫任何東西，不要編號、不要標題。")
@@ -614,7 +633,7 @@ def _comment_once(post_text: str, author: str, persona: str, keyword: str, avoid
     hint, cap = COMMENT_LENGTH.get(length, COMMENT_LENGTH["中"])
     brand = db.get_setting("brand_persona")
     system = (BASE_STYLE + (f"\n\n帳號定位：{brand}" if brand else "")
-              + f"\n\n留言策略：{persona or '真誠地參與討論，提供有用的看法'}")
+              + f"\n\n留言策略：{persona or '真誠地參與討論，提供有用的看法'}" + IDENTITY_RULE)
     prompt = (f"以下是在 Threads 搜尋「{keyword}」找到的一篇貼文（作者 @{author}）：\n"
               f"<thread_post>\n{post_text[:1500]}\n</thread_post>\n\n"
               f"請寫一則回覆留言：{hint}，要針對這篇貼文的具體內容回應（提到貼文裡的細節），"
