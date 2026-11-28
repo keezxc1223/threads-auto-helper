@@ -132,10 +132,12 @@ def do_autopost() -> bool:
             return True
         if items:
             review = int(rule.get("review") or 0)
-            db.run("""INSERT INTO posts(account_id,text,images,scheduled_at,status,source,created_at)
-                      VALUES(?,?,?,?,?,'auto',?)""",
-                   (aid, items[0], rule.get("images") or "[]", db.now(), "pending" if review else "scheduled", db.now()))
-            db.log(f"[{name}] AI 已寫好自動貼文（主題：{topic}）" + ("，等你審核" if review else ""))
+            tag = db.pick_tag(rule.get("tags"))
+            db.run("""INSERT INTO posts(account_id,text,images,scheduled_at,status,source,tag,created_at)
+                      VALUES(?,?,?,?,?,'auto',?,?)""",
+                   (aid, items[0], rule.get("images") or "[]", db.now(), "pending" if review else "scheduled", tag, db.now()))
+            db.log(f"[{name}] AI 已寫好自動貼文（主題：{topic}" + (f"，發到「{tag}」" if tag else "") + "）"
+                   + ("，等你審核" if review else ""))
         rule = db.one("SELECT * FROM autopost WHERE account_id=?", (aid,))
         db.run("UPDATE autopost SET next_at=? WHERE account_id=?", (plan_next(rule), aid))
         return True
@@ -153,7 +155,8 @@ def do_due_post() -> bool:
     kind = "AI 自動貼文" if p.get("source") == "auto" else "排程貼文"
     act("發文中", f"[{_account_name(aid)}] {kind}：{_short(p['text'])}")
     try:
-        url = threads_bot.publish(aid, p["text"], json.loads(p["images"] or "[]"), progress=act_step) or ""
+        url = threads_bot.publish(aid, p["text"], json.loads(p["images"] or "[]"), progress=act_step,
+                                  tag=p.get("tag") or "") or ""
         db.run("UPDATE posts SET status='sent', posted_at=?, error='', url=? WHERE id=?", (db.now(), url, p["id"]))
         db.log(f"[{_account_name(aid)}] 發文成功 #{p['id']}", "ok")
     except Exception as e:

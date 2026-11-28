@@ -129,6 +129,7 @@ One rule per account:
 | Setting | Description |
 | --- | --- |
 | Topics | One per line; the AI picks one at random each time and avoids repeating recent content |
+| Community / topic tag | Optional, one per line; each post randomly picks one and selects it in the composer's **社群或主題 (Community or topic)** field. If there's no exact match, the closest suggestion is used |
 | Writing style | 10 built-in presets (owner's diary, expert tips, humorous rant, checklist, storytelling…), each spelling out angle, tone, structure and don'ts. Click to insert, then edit freely — or press **Generate from topics** to have the AI write one tailored to your topics |
 | Posts per day | A warning appears above 5, a strong warning above 15 |
 | Posting hours | Start and end hour; times are randomized within the window |
@@ -143,6 +144,7 @@ One rule per account:
 
 - Compose on the left with a live counter (500-character Threads limit).
 - **AI 幫我寫 (Write it for me)** — enter a topic, optional style (presets available), count (1–5), and length, then pick one draft.
+- **Community / topic tag** — optional, one per line; one is picked at random when the post is added (shown on the post and editable). The last list is remembered.
 - Attachments: images or videos (mp4 / mov / webm), up to 10.
 - Publish now or at a specific date and time.
 - The right side lists pending, scheduled, published, and failed posts with publish-now, edit, and delete actions.
@@ -402,8 +404,8 @@ Selectors were verified on 2026-11-27 and are documented at the top of `threads_
 | Table | Purpose | Key columns |
 | --- | --- | --- |
 | `accounts` | Accounts | `name`, `username`, `logged_in`, `checked_at` |
-| `posts` | Posts | `text`, `images`, `scheduled_at`, `status` (`pending` / `scheduled` / `sending` / `sent` / `failed`), `source` (`manual` / `auto`), `posted_at`, `url` |
-| `autopost` | Auto-post rule (one per account) | `topics`, `persona`, `per_day`, `start_hour`, `end_hour`, `length`, `review`, `next_at` |
+| `posts` | Posts | `text`, `images`, `scheduled_at`, `status` (`pending` / `scheduled` / `sending` / `sent` / `failed`), `source` (`manual` / `auto`), `tag`, `posted_at`, `url` |
+| `autopost` | Auto-post rule (one per account) | `topics`, `tags`, `persona`, `per_day`, `start_hour`, `end_hour`, `length`, `review`, `next_at` |
 | `tasks` | Patrol tasks | `keywords`, `recent`, `length` (`短` / `中` / `長`), `mode` (`auto` / `review`), `interval_min`, `max_per_run`, `min_likes`, `last_run` |
 | `comments` | Replies | `post_url`, `author`, `post_text`, `draft`, `status` (`pending` / `approved` / `sending` / `sent` / `failed` / `skipped` / `rejected`), `sent_at` |
 | `seen` | Patrolled posts | `(account_id, post_url)` |

@@ -126,6 +126,7 @@
 | 設定 | 說明 |
 | --- | --- |
 | 主題 | 可以填多個，AI 每次挑一個寫 |
+| 發到社群／主題 | 選填，一行一個，每篇隨機挑一個，發文時自動在撰寫視窗的「社群或主題」欄位選好；找不到同名時選最接近的建議 |
 | 風格 | 內建 10 種範本（老闆親自經營、專業知識分享、幽默吐槽、重點清單…），每種都寫好角度、語氣、寫法與禁忌，點一下帶入後可再修改；也可以按「依主題生成」讓 AI 依你填的主題寫一份專屬的風格，或完全自己寫 |
 | 每天篇數 | 超過 5 篇會出現提醒，超過 15 篇會強烈警告 |
 | 發文時段 | 開始與結束小時，在時段內隨機挑時間 |
@@ -140,6 +141,7 @@
 
 - 左邊撰寫，字數上限 500（符合 Threads 限制），即時顯示字數。
 - 「**AI 幫我寫**」：輸入主題、風格（可點 10 種內建範本帶入再修改）、篇數（1～5）、篇幅，挑一篇帶入。
+- **發到社群／主題**：選填，一行一個，加入排程時隨機挑一個（貼文上會顯示，可再編輯），會記住上次填的清單。
 - 附件：圖片或影片（mp4 / mov / webm），最多 10 個。
 - 發文時間：立即，或指定日期時間。
 - 右邊列出待審核、排程中、已發佈、失敗的貼文，可立即發、編輯、刪除。
@@ -399,8 +401,8 @@ Threads 會偵測機器人行為。程式內建以下保護：
 | 資料表 | 用途 | 重要欄位 |
 | --- | --- | --- |
 | `accounts` | 帳號 | `name`、`username`、`logged_in`、`checked_at` |
-| `posts` | 貼文 | `text`、`images`、`scheduled_at`、`status`（`pending` / `scheduled` / `sending` / `sent` / `failed`）、`source`（`manual` / `auto`）、`posted_at`、`url` |
-| `autopost` | 自動發文規則（每帳號一筆） | `topics`、`persona`、`per_day`、`start_hour`、`end_hour`、`length`、`review`、`next_at` |
+| `posts` | 貼文 | `text`、`images`、`scheduled_at`、`status`（`pending` / `scheduled` / `sending` / `sent` / `failed`）、`source`（`manual` / `auto`）、`tag`、`posted_at`、`url` |
+| `autopost` | 自動發文規則（每帳號一筆） | `topics`、`tags`、`persona`、`per_day`、`start_hour`、`end_hour`、`length`、`review`、`next_at` |
 | `tasks` | 海巡任務 | `keywords`、`recent`、`length`（`短` / `中` / `長`）、`mode`（`auto` / `review`）、`interval_min`、`max_per_run`、`min_likes`、`last_run` |
 | `comments` | 留言 | `post_url`、`author`、`post_text`、`draft`、`status`（`pending` / `approved` / `sending` / `sent` / `failed` / `skipped` / `rejected`）、`sent_at` |
 | `seen` | 海巡看過的貼文 | `(account_id, post_url)` |

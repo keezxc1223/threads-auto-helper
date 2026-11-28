@@ -778,7 +778,7 @@ R.autopost = async () => {
     root.querySelector('[data-save]').onclick = e => busy(e.currentTarget, async () => {
       const v = n => root.querySelector(`[name=${n}]`);
       await api('PUT', `/api/autopost/${r.account_id}`, {
-        enabled: v('enabled').checked ? 1 : 0, topics: v('topics').value, persona: v('persona').value,
+        enabled: v('enabled').checked ? 1 : 0, topics: v('topics').value, tags: v('tags').value, persona: v('persona').value,
         per_day: Math.max(1, Math.round(+v('per_day').value) || 1), start_hour: +v('start_hour').value, end_hour: +v('end_hour').value,
         length: root.querySelector('.seg-len .on').dataset.v,
         review: +root.querySelector('.seg-rev .on').dataset.v,
@@ -815,7 +815,10 @@ function ruleCard(r) {
     <div class="grid g2">
       <div class="field"><label>發文主題</label>
         <textarea class="textarea" name="topics" rows="5" placeholder="一行一個，每次隨機挑一個寫&#10;例如：&#10;洗車常見迷思&#10;鍍膜值不值得&#10;客人愛車小故事">${esc(r.topics)}</textarea>
-        <span class="hint">每次發文從這裡隨機挑一個主題，AI 會避開最近發過的內容</span></div>
+        <span class="hint">每次發文從這裡隨機挑一個主題，AI 會避開最近發過的內容</span>
+        <label style="margin-top:14px">發到社群／主題（選填）</label>
+        <textarea class="textarea" name="tags" rows="3" placeholder="一行一個，每篇隨機挑一個&#10;例如：&#10;洗車&#10;汽車美容">${esc(r.tags || '')}</textarea>
+        <span class="hint">對應 Threads 撰寫視窗的「社群或主題」欄位，留空就不加；名稱要跟 Threads 上的一樣，找不到同名時會選最接近的建議</span></div>
       <div class="field"><label>寫作風格</label>
         ${presetChips(WRITE_PRESETS, '依主題生成')}
         <textarea class="textarea" name="persona" rows="9" placeholder="例如：台中洗車店老闆，講話直白幽默，偶爾自嘲，不推銷">${esc(r.persona)}</textarea>
@@ -850,6 +853,7 @@ R.posts = async () => {
   const list = posts.filter(p => groups[S.postTab].includes(p.status));
   const keepText = $('#cText')?.value ?? '';
   const keepAcc = $('#cAcc')?.value;
+  const keepTags = $('#cTags')?.value ?? (localStorage.getItem('postTags') || '');
   $('#view').innerHTML = needAccount() + `
   <div class="split">
     <div class="card">
@@ -857,6 +861,9 @@ R.posts = async () => {
       <div class="stack">
         <div class="field"><label>發文帳號</label><select class="select" id="cAcc">${accountOptions(keepAcc)}</select></div>
         <div class="field"><label>內容</label><textarea class="textarea" id="cText" rows="8" placeholder="想說什麼？">${esc(keepText)}</textarea><div class="counter" id="cCount"></div></div>
+        <div class="field"><label>發到社群／主題（選填）</label>
+          <textarea class="textarea" id="cTags" rows="2" placeholder="一行一個，發文時隨機挑一個，例如：洗車">${esc(keepTags)}</textarea>
+          <span class="hint">對應 Threads 的「社群或主題」，留空就不加</span></div>
         <div class="field"><label>圖片／影片</label>
           <div class="thumbs" id="thumbs"></div>
           <label class="drop">${I.image}選擇檔案（最多 10 個）<input type="file" id="cFiles" accept="image/*,video/mp4,video/quicktime,video/webm" multiple hidden></label></div>
@@ -896,7 +903,8 @@ R.posts = async () => {
     if (text.length > 500) throw new Error('Threads 單篇上限 500 字');
     if (!$('#cAcc').value) throw new Error('請先新增帳號');
     const at = $('#cWhen .on').dataset.v === 'at' ? $('#cAt').value : null;
-    await api('POST', '/api/posts', { account_id: +$('#cAcc').value, items: [{ text, images: S.images, scheduled_at: at }] });
+    localStorage.setItem('postTags', $('#cTags').value);
+    await api('POST', '/api/posts', { account_id: +$('#cAcc').value, tags: $('#cTags').value, items: [{ text, images: S.images, scheduled_at: at }] });
     S.images = []; $('#cText').value = '';
     toast(at ? '已加入排程' : '已加入，馬上發出'); S.postTab = 'scheduled'; R.posts();
   });
@@ -945,7 +953,7 @@ function postItem(p) {
   const st = { pending: '<span class="pill warn">待審核</span>', scheduled: '<span class="pill info">排程中</span>', sending: '<span class="pill warn">發送中</span>', sent: '<span class="pill ok">已發佈</span>', failed: '<span class="pill err">失敗</span>' }[p.status] || '';
   const when = p.status === 'sent' ? `發佈於 ${short(p.posted_at)}` : `預定 ${short(p.scheduled_at)}`;
   return `<div class="item"><div class="body">
-      <div class="meta">${st}<span>${esc(p.account_name || '')}</span><span>${when}</span>${p.source === 'auto' ? '<span class="pill plain">AI 自動</span>' : ''}${imgs.length ? `<span>${imgs.length} 個附件</span>` : ''}${p.url ? `<a class="link" href="${esc(p.url)}" target="_blank">${I.globe.replace('<svg', '<svg style="width:12px;height:12px;vertical-align:-2px"')} 在 Threads 查看</a>` : ''}</div>
+      <div class="meta">${st}<span>${esc(p.account_name || '')}</span><span>${when}</span>${p.source === 'auto' ? '<span class="pill plain">AI 自動</span>' : ''}${p.tag ? `<span class="pill plain" title="發到的社群／主題">${esc(p.tag)}</span>` : ''}${imgs.length ? `<span>${imgs.length} 個附件</span>` : ''}${p.url ? `<a class="link" href="${esc(p.url)}" target="_blank">${I.globe.replace('<svg', '<svg style="width:12px;height:12px;vertical-align:-2px"')} 在 Threads 查看</a>` : ''}</div>
       <div class="text clamp">${esc(p.text)}</div>
       ${p.error ? `<div class="err-text">${esc(p.error)}</div>` : ''}
     </div>
@@ -971,10 +979,11 @@ async function postAction(btn, act, id, posts) {
     modal(`<h2>編輯貼文</h2><div class="stack">
       <div class="field"><label>帳號</label><select class="select" id="eAcc">${accountOptions(p.account_id)}</select></div>
       <div class="field"><label>內容</label><textarea class="textarea" id="eText" rows="8">${esc(p.text)}</textarea></div>
+      <div class="field"><label>社群／主題（選填）</label><input class="input" id="eTag" value="${esc(p.tag || '')}" placeholder="留空就不加"></div>
       <div class="field"><label>發文時間</label><input class="input" type="datetime-local" id="eAt" value="${p.scheduled_at.slice(0, 16).replace(' ', 'T')}"></div>
       <div class="row end"><button class="btn ghost" onclick="closeModal()">取消</button><button class="btn accent" id="eSave">${I.check}儲存</button></div></div>`);
     $('#eSave').onclick = e => busy(e.currentTarget, async () => {
-      await api('PUT', `/api/posts/${id}`, { text: $('#eText').value, scheduled_at: $('#eAt').value, account_id: +$('#eAcc').value });
+      await api('PUT', `/api/posts/${id}`, { text: $('#eText').value, scheduled_at: $('#eAt').value, account_id: +$('#eAcc').value, tag: $('#eTag').value });
       closeModal(); R[S.view]();
     });
   }

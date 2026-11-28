@@ -7,6 +7,9 @@
   送出鈕是同區塊內的 [role="button"]，其 svg <title> 為「回覆」
 - 發文：左下「新串文」按鈕（必須真實滑鼠點擊，element.click() 無效）→ div[role="dialog"]
   內的 contenteditable（placeholder「有什麼新鮮事？」）、input[type=file]、文字為「發佈」的按鈕
+- 社群／主題（2026-11-29 勘查）：撰寫視窗帳號名旁的 input[placeholder="社群或主題"]，輸入後跳出
+  [role=listbox] 建議，每個 li[role=option] 的 id 就是名稱（第一個通常是完全相同的主題；社群項目會多一行
+  「N 位成員」）。點選後清單關閉、欄位保留該名稱
 """
 import json
 import os
@@ -144,11 +147,39 @@ def _noop(_msg: str):
     pass
 
 
-def _fill_dialog_and_submit(page, text: str, images: list[str] | None, progress=_noop):
-    """在發文／回覆的展開視窗裡：輸入文字 → 附加圖片 → 按「發佈」→ 等視窗關閉。"""
+JS_TAG_INPUT = f"""({JS_DIALOG}).querySelector('input[placeholder="社群或主題"]')"""
+
+
+def _set_tag(page, tag: str, progress=_noop):
+    """在撰寫視窗選社群或主題：輸入名稱 → 從建議清單點選同名項目（沒有同名就選第一個）。"""
+    if not page.click(JS_TAG_INPUT):
+        raise CDPError("撰寫視窗裡找不到「社群或主題」欄位")
+    progress(f"選擇社群／主題「{tag}」")
+    time.sleep(random.uniform(0.3, 0.6))
+    page.type_text(tag)
+    opts = "[...document.querySelectorAll('[role=listbox] [role=option]')]"
+    if not page.wait_for(f"{opts}.length", timeout=8):
+        raise CDPError(f"輸入「{tag}」後沒有出現社群／主題建議")
+    name = "(o => (o.id || o.innerText.split(/\\n/)[0]).trim())"
+    pick = f"""({opts}.find(o => {name}(o) === {json.dumps(tag)}) || {opts}[0])"""
+    chosen = page.eval(f"(() => {{ const o = {pick}; return o ? {name}(o) : ''; }})()") or tag
+    time.sleep(random.uniform(0.4, 0.9))
+    if not page.click(pick):
+        raise CDPError("點不到社群／主題建議")
+    if not page.wait_for(f"!{opts}.length", timeout=5):
+        raise CDPError("選擇社群／主題後清單沒有關閉")
+    if chosen != tag:
+        progress(f"沒有「{tag}」，改用最接近的「{chosen}」")
+    time.sleep(random.uniform(0.4, 0.8))
+
+
+def _fill_dialog_and_submit(page, text: str, images: list[str] | None, progress=_noop, tag: str = ""):
+    """在發文／回覆的展開視窗裡：（選社群／主題）→ 輸入文字 → 附加圖片 → 按「發佈」→ 等視窗關閉。"""
     if not page.wait_for(JS_DIALOG, timeout=10):
         raise CDPError("撰寫視窗沒有開啟")
     time.sleep(random.uniform(0.6, 1.2))
+    if tag:
+        _set_tag(page, tag, progress)
     page.click(f"({JS_DIALOG}).querySelector('[contenteditable=\"true\"]')")
     time.sleep(0.4)
     progress(f"輸入內容（{len(text)} 字）")
@@ -271,8 +302,8 @@ def find_post_urls(account_id: int, username: str, texts: list[str]) -> dict[int
         page.close()
 
 
-def publish(account_id: int, text: str, images: list[str] | None = None, progress=_noop) -> str:
-    """發文，成功後回傳貼文網址（找不到時回傳空字串，不影響發文結果）。"""
+def publish(account_id: int, text: str, images: list[str] | None = None, progress=_noop, tag: str = "") -> str:
+    """發文，成功後回傳貼文網址（找不到時回傳空字串，不影響發文結果）。tag：要發到的社群或主題。"""
     page = _with_page(account_id)
     try:
         progress("開啟 Threads 首頁")
@@ -287,7 +318,7 @@ def publish(account_id: int, text: str, images: list[str] | None = None, progres
         if not page.wait_for(opener, timeout=20) or not page.click(opener):
             raise CDPError("找不到「新串文」按鈕（頁面可能還沒載入完成）")
         progress("開啟撰寫視窗")
-        _fill_dialog_and_submit(page, text, images, progress)
+        _fill_dialog_and_submit(page, text, images, progress, tag)
         username = state.get("username", "")
         if not username:
             return ""

@@ -1,5 +1,7 @@
 """SQLite 存取：每次呼叫開新連線，避免跨執行緒問題。"""
 import os
+import random
+import re
 import sqlite3
 import sys
 import threading
@@ -132,6 +134,22 @@ def now() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+def tag_list(text) -> list[str]:
+    """社群／主題清單：一行一個（也接受逗號、頓號分隔），去掉開頭的 #，Threads 上限 50 字。"""
+    out = []
+    for t in re.split(r"[\n,，、]", text or ""):
+        t = t.strip().lstrip("#＃").strip()[:50]
+        if t and t not in out:
+            out.append(t)
+    return out
+
+
+def pick_tag(text) -> str:
+    """從清單隨機挑一個；沒填回傳空字串（不加社群／主題）。"""
+    tags = tag_list(text)
+    return random.choice(tags) if tags else ""
+
+
 def today() -> str:
     return datetime.now().strftime("%Y-%m-%d")
 
@@ -154,6 +172,10 @@ def init():
             c.execute("ALTER TABLE tasks ADD COLUMN length TEXT DEFAULT '中'")
         if "url" not in [r[1] for r in c.execute("PRAGMA table_info(posts)")]:
             c.execute("ALTER TABLE posts ADD COLUMN url TEXT DEFAULT ''")
+        if "tag" not in [r[1] for r in c.execute("PRAGMA table_info(posts)")]:
+            c.execute("ALTER TABLE posts ADD COLUMN tag TEXT DEFAULT ''")
+        if "tags" not in [r[1] for r in c.execute("PRAGMA table_info(autopost)")]:
+            c.execute("ALTER TABLE autopost ADD COLUMN tags TEXT DEFAULT ''")
         for table in ("autopost", "tasks", "comments"):
             if "images" not in [r[1] for r in c.execute(f"PRAGMA table_info({table})")]:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN images TEXT DEFAULT '[]'")

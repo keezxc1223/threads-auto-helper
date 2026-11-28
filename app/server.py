@@ -181,24 +181,26 @@ def posts():
 
 @app.post("/api/posts")
 def add_posts(data: dict = Body(...)):
-    """data: {account_id, items:[{text, images, scheduled_at}]}"""
+    """data: {account_id, tags: 社群／主題清單（隨機挑一個）, items:[{text, images, scheduled_at, tag}]}"""
     aid = int(data["account_id"])
     ids = []
     for it in data.get("items", []):
         text = (it.get("text") or "").strip()
         if not text:
             continue
-        ids.append(db.run("INSERT INTO posts(account_id,text,images,scheduled_at,status,created_at) VALUES(?,?,?,?,?,?)",
+        tag = db.pick_tag(it.get("tag") or data.get("tags") or "")
+        ids.append(db.run("INSERT INTO posts(account_id,text,images,scheduled_at,status,tag,created_at) VALUES(?,?,?,?,?,?,?)",
                           (aid, text, json.dumps(it.get("images") or []), _norm_time(it.get("scheduled_at")),
-                           "scheduled", db.now())))
+                           "scheduled", tag, db.now())))
     worker.wake.set()
     return {"ids": ids}
 
 
 @app.put("/api/posts/{pid}")
 def edit_post(pid: int, data: dict = Body(...)):
-    db.run("UPDATE posts SET text=?, scheduled_at=?, account_id=?, status='scheduled', error='' WHERE id=?",
-           (data["text"], _norm_time(data.get("scheduled_at")), int(data["account_id"]), pid))
+    tags = db.tag_list(data.get("tag") or "")
+    db.run("UPDATE posts SET text=?, scheduled_at=?, account_id=?, tag=?, status='scheduled', error='' WHERE id=?",
+           (data["text"], _norm_time(data.get("scheduled_at")), int(data["account_id"]), tags[0] if tags else "", pid))
     worker.wake.set()
     return {"ok": True}
 
@@ -302,7 +304,7 @@ def edit_comment(cid: int, data: dict = Body(...)):
 
 
 # ---------- 自動發文規則 ----------
-AUTO_FIELDS = ["enabled", "topics", "persona", "per_day", "start_hour", "end_hour", "length", "review", "images"]
+AUTO_FIELDS = ["enabled", "topics", "tags", "persona", "per_day", "start_hour", "end_hour", "length", "review", "images"]
 
 
 def _imgs(v) -> str:
@@ -320,7 +322,7 @@ def autopost():
     out = []
     for a in db.all("SELECT id, name, username FROM accounts ORDER BY id"):
         r = db.one("SELECT * FROM autopost WHERE account_id=?", (a["id"],)) or {
-            "account_id": a["id"], "enabled": 0, "topics": "", "persona": "", "per_day": 3,
+            "account_id": a["id"], "enabled": 0, "topics": "", "tags": "", "persona": "", "per_day": 3,
             "start_hour": 9, "end_hour": 23, "length": "中", "review": 0, "images": "[]", "next_at": ""}
         r["account_name"] = a["name"]
         r["username"] = a["username"]
@@ -333,6 +335,7 @@ def autopost():
 @app.put("/api/autopost/{aid}")
 def save_autopost(aid: int, data: dict = Body(...)):
     data["images"] = _imgs(data.get("images"))
+    data["tags"] = "\n".join(db.tag_list(data.get("tags")))
     vals = [data.get(k) for k in AUTO_FIELDS]
     if int(data.get("start_hour", 0)) >= int(data.get("end_hour", 24)):
         _err(ValueError("開始時間要早於結束時間"))
