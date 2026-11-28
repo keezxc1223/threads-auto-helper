@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#171b22"/>
+      <stop offset="1" stop-color="#0b0d10"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffb072"/>
+      <stop offset=".55" stop-color="#ff7a2f"/>
+      <stop offset="1" stop-color="#f0541a"/>
+    </linearGradient>
+    <linearGradient id="beam" gradientUnits="userSpaceOnUse" x1="230" y1="108" x2="362" y2="150">
+      <stop offset="0" stop-color="#ff7a2f" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ff7a2f" stop-opacity=".55"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="374.8" cy="137.2" r="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3dd68c" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#3dd68c" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- 底板 -->
+  <rect width="512" height="512" rx="112" fill="url(#tile)"/>
+  <rect x="3" y="3" width="506" height="506" rx="109" fill="none" stroke="#ffffff" stroke-opacity=".08" stroke-width="6"/>
+
+  <!-- 掃描光束 -->
+  <path d="M256 256 L362.1 149.9 A150 150 0 0 0 229.9 108.3 Z" fill="url(#beam)"/>
+
+  <!-- 外環（右上留缺口給狀態燈） -->
+  <path d="M313.5 98.1 A168 168 0 1 0 413.9 198.5" fill="none" stroke="url(#ring)" stroke-width="36" stroke-linecap="round"/>
+  <!-- 內環 -->
+  <path d="M162 290.2 A100 100 0 1 1 306 342.6" fill="none" stroke="#ff7a2f" stroke-opacity=".45" stroke-width="24" stroke-linecap="round"/>
+
+  <!-- 掃描線與中心 -->
+  <path d="M256 256 L362.1 149.9" stroke="#ffb072" stroke-width="14" stroke-linecap="round"/>
+  <circle cx="256" cy="256" r="24" fill="#ff7a2f"/>
+  <circle cx="256" cy="256" r="9" fill="#0b0d10"/>
+
+  <!-- 狀態燈 -->
+  <circle cx="374.8" cy="137.2" r="60" fill="url(#glow)"/>
+  <circle cx="374.8" cy="137.2" r="25" fill="#3dd68c"/>
+</svg>

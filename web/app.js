@@ -189,7 +189,9 @@ document.addEventListener('click', e => {
 $('#runToggle').onclick = async () => { await api('POST', '/api/worker/toggle'); await refreshState(); };
 
 async function go(v) {
+  if (!VIEWS[v]) v = 'home';
   S.view = v;
+  if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
   S.editing = false;
   $('#pageTitle').textContent = VIEWS[v].title;
   $('#pageSub').textContent = VIEWS[v].sub;
@@ -389,7 +391,7 @@ function drawUsage(el, u) {
       <div><small>今日呼叫</small><b>${u.today.calls}</b>${u.today.errors ? `<em>${u.today.errors} 次失敗</em>` : ''}</div>
       <div><small>今日 token</small><b>${fmtN(u.today.inp + u.today.out)}</b><em>入 ${fmtN(u.today.inp)} / 出 ${fmtN(u.today.out)}</em></div>
       <div><small>本月 token</small><b>${fmtN(u.month.inp + u.month.out)}</b><em>${u.month.calls} 次呼叫</em></div>
-      ${isCost ? `<div><small>本月等值 API 費用</small><b>$${(+u.month.cost).toFixed(2)}</b><em>訂閱不另計費，僅供參考</em></div>` : ''}
+      ${isCost ? `<div><small>本月等值費用</small><b>$${(+u.month.cost).toFixed(2)}</b><em>僅供參考</em></div>` : ''}
     </div>
     <div class="ubars" title="最近 14 天每日 token">${ser.map(d => `<i style="height:${Math.max(2, d.tokens / maxT * 100)}%" title="${d.date}：${fmtN(d.tokens)} token，${d.calls} 次"></i>`).join('')}</div>
     <div class="row between faint" style="margin-top:4px"><span>${ser[0] ? ser[0].date.slice(5).replace('-', '/') : ''}</span><span>每日 token</span><span>今天</span></div>
@@ -1116,7 +1118,7 @@ function softRefresh() {
 (async () => {
   await refreshState();
   await refreshLogs();
-  await go('home');
+  await go(location.hash.slice(1) || 'home');
   setInterval(refreshState, 3000);
   setInterval(refreshLogs, 3000);
   setInterval(refreshHome, 30000);

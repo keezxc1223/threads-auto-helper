@@ -4,6 +4,10 @@
   <a href="README.md">English</a> · <b>繁體中文</b>
 </p>
 
+<p align="center">
+  <img src="web/logo.svg" width="112" alt="logo">
+</p>
+
 <h1 align="center">脆自動助手</h1>
 
 <p align="center">
@@ -28,6 +32,10 @@
   <a href="#開發者文件">開發者文件</a>
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/dashboard.png" alt="總覽儀表板">
+</p>
+
 > [!WARNING]
 > **使用前請注意**：自動化操作可能違反 Threads／Meta 的使用條款，導致觸及降低、功能受限或帳號停權，風險由使用者自行承擔。請先用小號、低頻率測試。完整條款見[免責聲明](#disclaimer免責聲明)。
 
@@ -44,6 +52,17 @@
 - **控制台介面**：深色儀表板，即時顯示引擎狀態、14 天發文／留言趨勢、處理管線與執行紀錄。
 - **AI 用量與額度**：記錄每次 AI 呼叫的 token 用量；Claude 訂閱可看到 5 小時與每週額度使用率，API Key 可看到速率限制剩餘量。
 - **資料全在本機**：帳號、貼文、留言、金鑰都存在 `data/`，不經過任何第三方伺服器（只有 AI 寫文時會把提示詞送到你選的 AI 服務）。
+
+---
+
+## 畫面截圖
+
+| | |
+| --- | --- |
+| <img src="docs/screenshots/autopost.png" alt="自動發文規則"><br><sub>自動發文規則</sub> | <img src="docs/screenshots/patrol.png" alt="關鍵字海巡任務"><br><sub>關鍵字海巡任務</sub> |
+| <img src="docs/screenshots/comments.png" alt="留言紀錄"><br><sub>留言紀錄</sub> | <img src="docs/screenshots/settings.png" alt="設定：AI 來源、模型、用量與額度"><br><sub>設定：AI 來源、模型、用量與額度</sub> |
+
+<sub>截圖中的帳號與內容皆為虛構的示範資料。</sub>
 
 ---
 
@@ -448,8 +467,10 @@ Threads自動助手/
 │   └── ai.py             # AI 整合與用量記錄
 ├── web/
 │   ├── index.html
-│   ├── app.js            # 單頁介面
-│   └── app.css
+│   ├── app.js            # 單頁介面（網址路由，例如 #comments）
+│   ├── app.css
+│   └── logo.svg          # 程式 LOGO 與分頁圖示
+├── docs/screenshots/     # README 截圖（示範資料）
 └── data/                 # 執行時產生，不納入版控
     ├── threads.db
     ├── app.log

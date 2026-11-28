@@ -4,6 +4,10 @@
   <b>English</b> · <a href="README.zh-TW.md">繁體中文</a>
 </p>
 
+<p align="center">
+  <img src="web/logo.svg" width="112" alt="logo">
+</p>
+
 <h1 align="center">Threads Auto Helper</h1>
 
 <p align="center">
@@ -28,6 +32,10 @@
   <a href="#developer-docs">Developer Docs</a>
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/dashboard.png" alt="Overview dashboard">
+</p>
+
 > [!WARNING]
 > **Read before use**: automating Threads may violate the Threads / Meta Terms of Service and can lead to reduced reach, feature restrictions, or account suspension. You use this tool at your own risk. Start with a secondary account at a low frequency. See the full [Disclaimer](#disclaimer).
 
@@ -47,6 +55,17 @@
 - **Dashboard console** — dark control-panel UI with live engine status, a 14-day posting/reply chart, a processing pipeline view, and a terminal-style log. Icons and animations are pure SVG.
 - **AI usage & quota** — every AI call is metered. See token usage per day and month, Claude subscription 5-hour / weekly quota utilization, and API rate-limit headroom.
 - **Local-first** — accounts, posts, replies, and keys live in `data/` on your machine. Nothing goes through a third-party server, except prompts sent to the AI provider you pick.
+
+---
+
+## Screenshots
+
+| | |
+| --- | --- |
+| <img src="docs/screenshots/autopost.png" alt="Auto-post rules"><br><sub>Auto-post rules</sub> | <img src="docs/screenshots/patrol.png" alt="Keyword patrol tasks"><br><sub>Keyword patrol tasks</sub> |
+| <img src="docs/screenshots/comments.png" alt="Reply history"><br><sub>Reply history</sub> | <img src="docs/screenshots/settings.png" alt="Settings: AI source, model, usage and quota"><br><sub>Settings: AI source, model, usage and quota</sub> |
+
+<sub>All screenshots use fictional demo data.</sub>
 
 ---
 
@@ -451,8 +470,10 @@ threads-auto-helper/
 │   └── ai.py             # AI integration and usage metering
 ├── web/
 │   ├── index.html
-│   ├── app.js            # Single-page UI
-│   └── app.css
+│   ├── app.js            # Single-page UI (hash routing, e.g. #comments)
+│   ├── app.css
+│   └── logo.svg          # App logo and favicon
+├── docs/screenshots/     # README screenshots (demo data)
 └── data/                 # Created at runtime, not version-controlled
     ├── threads.db
     ├── app.log
