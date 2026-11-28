@@ -29,7 +29,19 @@ const I = {
   corner: svg('<path d="M15 10l5 5-5 5"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/>'),
   power: svg('<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/>'),
   shield: svg('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>'),
+  grid: svg('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
+  activity: svg('<path d="M3 12h4l3-8 4 16 3-8h4"/>'),
+  cpu: svg('<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/>'),
+  terminal: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/>'),
+  layers: svg('<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>'),
+  gauge: svg('<path d="M4.9 19a9 9 0 1 1 14.2 0"/><path d="m12 13 4-5"/><circle cx="12" cy="13" r="1.3"/>'),
+  queue: svg('<path d="M4 6h16M4 12h16M4 18h10"/>'),
+  ext: svg('<path d="M14 4h6v6M20 4l-9 9"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>'),
+  chev: svg('<path d="m9 6 6 6-6 6"/>'),
 };
+const SPIN = '<svg class="spin-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 3a9 9 0 1 1-9 9" /></svg>';
+const BEACON = '<svg class="beacon" viewBox="0 0 22 22"><circle class="ring" cx="11" cy="11" r="3"/><circle class="ring r2" cx="11" cy="11" r="3"/><circle class="core" cx="11" cy="11" r="3.5"/></svg>';
+const fmtN = n => { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 1 : 2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + 'K' : String(Math.round(n)); };
 
 const S = {
   view: 'home', state: {}, accounts: [], logs: [], lastLog: 0,
@@ -126,30 +138,49 @@ const hourOpts = (sel, from, to) => Array.from({ length: to - from + 1 }, (_, i)
 
 /* ---------------- 頁面 ---------------- */
 const VIEWS = {
-  home: { title: '總覽', sub: '自動化執行狀況一覽', icon: I.home },
-  accounts: { title: '帳號', sub: '每個帳號使用獨立的瀏覽器，登入一次就會記住', icon: I.users },
-  autopost: { title: '自動發文', sub: 'AI 依主題寫文，每天在指定時段隨機發出', icon: I.spark },
-  posts: { title: '手動排程', sub: '自己寫或請 AI 幫寫，排定時間發出', icon: I.cal },
-  patrol: { title: '自動海巡', sub: '搜尋關鍵字，AI 寫留言後自動送出', icon: I.radar },
-  history: { title: '發文紀錄', sub: '自動發文與手動排程的所有貼文與發佈結果', icon: I.list },
-  comments: { title: '留言紀錄', sub: '海巡產生的留言與送出結果', icon: I.chat },
-  settings: { title: '設定', sub: 'AI 金鑰、帳號定位與頻率限制', icon: I.gear },
+  home: { title: '總覽', sub: '即時監控排程引擎、發文與留言的執行狀況', icon: I.grid, group: '監控' },
+  autopost: { title: '自動發文', sub: 'AI 依主題寫文，每天在指定時段隨機發出', icon: I.spark, group: '自動化' },
+  posts: { title: '手動排程', sub: '自己寫或請 AI 幫寫，排定時間發出', icon: I.cal, group: '自動化' },
+  patrol: { title: '自動海巡', sub: '搜尋關鍵字，AI 寫留言後自動送出', icon: I.radar, group: '自動化' },
+  history: { title: '發文紀錄', sub: '自動發文與手動排程的所有貼文與發佈結果', icon: I.list, group: '紀錄' },
+  comments: { title: '留言紀錄', sub: '海巡產生的留言與送出結果', icon: I.chat, group: '紀錄' },
+  accounts: { title: '帳號', sub: '每個帳號使用獨立的瀏覽器，登入一次就會記住', icon: I.users, group: '系統' },
+  settings: { title: '設定', sub: 'AI 來源、用量、帳號定位與頻率限制', icon: I.gear, group: '系統' },
 };
 
 function renderNav() {
   const st = S.state;
   const badges = { comments: st.pending_comments || st.queued || 0, posts: st.pending_posts || st.scheduled || 0, history: st.pending_posts || 0 };
-  $('#nav').innerHTML = Object.entries(VIEWS).map(([k, v]) =>
-    `<button class="nav-item ${S.view === k ? 'active' : ''}" data-go="${k}">${v.icon}<span>${v.title}</span>${badges[k] ? `<span class="badge">${badges[k]}</span>` : ''}</button>`).join('');
+  let html = '', grp = '';
+  for (const [k, v] of Object.entries(VIEWS)) {
+    if (v.group !== grp) { grp = v.group; html += `<div class="nav-group">${grp}</div>`; }
+    html += `<button class="nav-item ${S.view === k ? 'active' : ''}" data-go="${k}">${v.icon}<span>${v.title}</span>${badges[k] ? `<span class="badge">${badges[k]}</span>` : ''}</button>`;
+  }
+  $('#nav').innerHTML = html;
   const on = st.running;
   const t = $('#runToggle');
   t.className = 'run-toggle' + (on ? ' on' : '');
-  t.innerHTML = `<span class="dot"></span><span class="lbl">${on ? '自動執行中' : '已暫停'}</span><span class="sub">${on ? '點擊暫停' : '點擊啟動'}</span>`;
+  t.innerHTML = `${BEACON}<span class="st"><span class="lbl">${on ? '運作中' : '已暫停'}</span><span class="sub">${on ? '點擊暫停' : '點擊啟動'}</span></span><span class="key">${I.power}</span>`;
   if (st.version) $('#ver').textContent = 'v' + st.version;
-  $('#busy').innerHTML = st.busy ? `<span class="spin"></span>${esc(st.busy)}…` : '';
+  $('#busy').innerHTML = st.busy ? `${SPIN}<span>${esc(st.busy)}</span>` : '';
   $('#busy').title = st.activity && st.activity.label ? `${st.activity.detail}
 ${st.activity.step || ''}` : '';
+  renderSys();
 }
+
+/* 頂部系統列：引擎、AI 來源、帳號數、時鐘 */
+function renderSys() {
+  const st = S.state;
+  const logged = S.accounts.filter(a => a.logged_in).length;
+  $('#sys').innerHTML = `
+    <span class="chip"><span class="d ${st.running ? 'ok' : ''}"></span>引擎 <b>${st.running ? (st.busy ? '執行中' : '待命') : '暫停'}</b></span>
+    <span class="chip hide-sm">${I.cpu}<b>${esc(st.ai_provider || '未設定 AI')}</b></span>
+    <span class="chip hide-sm">${I.users}帳號 <b>${logged}/${st.accounts ?? 0}</b> 已登入</span>
+    <span class="chip clock" id="clock">${clockText()}</span>`;
+}
+const pad2 = n => String(n).padStart(2, '0');
+function clockText() { const d = new Date(); return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`; }
+setInterval(() => { const c = $('#clock'); if (c) c.textContent = clockText(); }, 1000);
 
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-go]');
@@ -162,13 +193,16 @@ async function go(v) {
   S.editing = false;
   $('#pageTitle').textContent = VIEWS[v].title;
   $('#pageSub').textContent = VIEWS[v].sub;
+  $('#crumbCur').textContent = `${VIEWS[v].group} / ${VIEWS[v].title}`;
   $('#topActions').innerHTML = '';
+  $('.main').scrollTop = 0;
   renderNav();
   await render();
 }
 
 async function render() {
   S.accounts = await api('GET', '/api/accounts');
+  renderSys();
   await R[S.view]();
 }
 
@@ -176,49 +210,204 @@ const R = {};
 
 /* ---- 總覽 ---- */
 R.home = async () => {
-  const st = S.state;
-  const autopost = await api('GET', '/api/autopost');
-  const tasks = await api('GET', '/api/tasks');
-  const settings = await api('GET', '/api/settings');
+  const [autopost, tasks, settings] = await Promise.all([api('GET', '/api/autopost'), api('GET', '/api/tasks'), api('GET', '/api/settings')]);
   const steps = [
     [settings.ai_tested === '1', '設定 AI 寫手', 'Claude 或 ChatGPT，可用訂閱登入', 'settings'],
     [S.accounts.some(a => a.logged_in), '新增帳號並登入 Threads', '在專屬瀏覽器登入一次即可', 'accounts'],
     [autopost.some(a => a.enabled), '開啟自動發文', '填主題、每天篇數、發文時段', 'autopost'],
     [tasks.some(t => t.enabled), '建立海巡任務', '設定關鍵字，自動找文留言', 'patrol'],
   ];
+  const done = steps.filter(s => s[0]).length;
   $('#view').innerHTML = `
-  <div class="card now-card" id="nowCard"></div>
-  <div class="grid g4" style="margin-top:16px">
-    ${stat(I.send, '今日發文', st.posted_today, `${st.autopost || 0} 個帳號開啟自動發文`)}
-    ${stat(I.cal, '排程中貼文', st.scheduled, '到時間會自動發出')}
-    ${stat(I.chat, '今日留言', st.commented_today, `每帳號每小時上限 ${st.hourly_limit} 則`)}
-    ${stat(I.list, '留言佇列', st.queued, `${st.tasks || 0} 個海巡任務執行中`)}
+  ${done < 4 ? `<div class="card" style="margin-bottom:14px">
+    <div class="card-h"><h3>${I.layers}開始使用</h3><span class="faint num">${done} / 4 完成</span></div>
+    <div class="progress"><i style="width:${done * 25}%"></i></div>
+    <div class="grid g4">${steps.map((s, i) => `
+      <div class="step ${s[0] ? 'done' : ''}">
+        <div class="n">${s[0] ? I.check : i + 1}</div>
+        <div class="body"><b>${s[1]}</b><span>${s[2]}</span></div>
+        ${s[0] ? '' : `<button class="btn sm icon" data-go="${s[3]}" title="前往">${I.chev}</button>`}
+      </div>`).join('')}</div></div>` : ''}
+  <div class="card flush" id="nowCard"></div>
+  <div class="grid g4" id="kpis" style="margin-top:14px"></div>
+  <div class="grid g12" style="margin-top:14px">
+    <div class="card c8"><div class="card-h"><h3>${I.activity}14 天活動</h3>
+      <div class="legend"><span><i class="sw" style="background:var(--c-post)"></i>發文 <b id="lgP">0</b></span><span><i class="sw" style="background:var(--c-comment)"></i>留言 <b id="lgC">0</b></span></div></div>
+      <div id="chart"></div></div>
+    <div class="card c4"><div class="card-h"><h3>${I.layers}處理管線</h3><span class="faint">全部紀錄</span></div><div id="pipe"></div></div>
   </div>
-  <div class="grid" style="grid-template-columns: 360px 1fr; margin-top:16px; align-items:start">
-    <div class="card">
-      <div class="card-h"><h3>${I.check}開始使用</h3><span class="faint">${steps.filter(s => s[0]).length} / 4</span></div>
-      <div class="steps">${steps.map((s, i) => `
-        <div class="step ${s[0] ? 'done' : ''}">
-          <div class="n">${s[0] ? I.check : i + 1}</div>
-          <div class="body"><b>${s[1]}</b><span>${s[2]}</span></div>
-          ${s[0] ? '' : `<button class="btn sm" data-go="${s[3]}">前往</button>`}
-        </div>`).join('')}
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-h"><h3>${I.list}執行紀錄</h3><span class="faint">即時更新</span></div>
-      <div class="logs" id="logs"></div>
-    </div>
+  <div class="grid g12" style="margin-top:14px">
+    <div class="card c5" id="usageCard"></div>
+    <div class="card c7"><div class="card-h"><h3>${I.terminal}執行紀錄</h3><span class="faint">最近 300 筆</span></div>
+      <div class="term"><div class="term-h"><span class="dots"><i></i><i></i><i></i></span>worker.log<span class="live"><i></i>LIVE</span></div>
+      <div class="logs" id="logs"></div></div></div>
   </div>`;
   drawLogs();
   drawNow();
+  drawKpis();
+  await refreshHome();
 };
-const stat = (icon, k, v, s) => `<div class="card stat"><div class="k">${icon}${k}</div><div class="v">${v ?? 0}</div><div class="s">${s}</div></div>`;
+
+async function refreshHome() {
+  if (S.view !== 'home') return;
+  try {
+    const [stats, usage] = await Promise.all([api('GET', '/api/stats'), api('GET', '/api/ai/usage')]);
+    S.stats = stats; S.usage = usage;
+  } catch { return; }
+  drawKpis(); drawChart(); drawPipe(); drawUsage($('#usageCard'), S.usage);
+}
+
+/* ---- KPI ---- */
+function spark(vals, color) {
+  if (!vals || vals.length < 2) return '';
+  const max = Math.max(1, ...vals), W = 96, H = 34;
+  const pts = vals.map((v, i) => [i * W / (vals.length - 1), H - 3 - (H - 6) * v / max]);
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('');
+  const id = 'g' + Math.random().toString(36).slice(2, 8);
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".28"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+    <path d="${d}L${W},${H}L0,${H}Z" fill="url(#${id})"/><path class="l" d="${d}" stroke="${color}" vector-effect="non-scaling-stroke"/></svg>`;
+}
+const stat = (icon, k, v, s, extra = '') => `<div class="card stat"><div class="k">${icon}${k}</div><div class="v">${v ?? 0}</div><div class="s">${s}</div>${extra}</div>`;
+function drawKpis() {
+  const el = $('#kpis'); if (!el) return;
+  const st = S.state, ser = (S.stats && S.stats.series) || [];
+  const cap = Math.max(1, (st.hourly_limit || 0) * Math.max(1, st.accounts || 0));
+  const qPct = Math.min(100, Math.round((st.queued || 0) / cap * 100));
+  el.innerHTML =
+    stat(I.send, '今日發文', st.posted_today, `${st.autopost || 0} 個帳號開啟自動發文`, spark(ser.map(d => d.posts), 'var(--c-post)')) +
+    stat(I.cal, '排程中貼文', st.scheduled, st.pending_posts ? `另有 ${st.pending_posts} 篇待審核` : '到時間會自動發出') +
+    stat(I.chat, '今日留言', st.commented_today, `每帳號每小時上限 ${st.hourly_limit} 則`, spark(ser.map(d => d.comments), 'var(--c-comment)')) +
+    stat(I.queue, '留言佇列', st.queued, `${st.tasks || 0} 個海巡任務執行中${st.pending_comments ? ` · ${st.pending_comments} 則待審核` : ''}`,
+      `<div class="bar" title="約佔一小時送出量 ${qPct}%"><i style="width:${qPct}%"></i></div>`);
+}
+
+/* ---- 14 天折線圖 ---- */
+function niceMax(v) {
+  if (v <= 4) return 4;
+  const raw = v / 4, p = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= raw);
+  return Math.ceil(step) * 4;
+}
+const CH_KEYS = [{ k: 'posts', label: '發文', color: 'var(--c-post)' }, { k: 'comments', label: '留言', color: 'var(--c-comment)' }];
+function drawChart() {
+  const el = $('#chart'); if (!el || !S.stats) return;
+  const ser = S.stats.series, W = Math.max(320, el.clientWidth), H = 220, pl = 34, pr = 12, pt = 10, pb = 26;
+  const max = niceMax(Math.max(0, ...ser.flatMap(d => CH_KEYS.map(c => d[c.k]))));
+  const x = i => pl + i * (W - pl - pr) / Math.max(1, ser.length - 1);
+  const y = v => pt + (H - pt - pb) * (1 - v / max);
+  $('#lgP').textContent = ser.reduce((a, d) => a + d.posts, 0);
+  $('#lgC').textContent = ser.reduce((a, d) => a + d.comments, 0);
+  let s = `<svg class="chart" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${CH_KEYS.map(c => `<linearGradient id="ga-${c.k}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${c.color}" stop-opacity=".22"/><stop offset="1" stop-color="${c.color}" stop-opacity="0"/></linearGradient>`).join('')}</defs>`;
+  for (let i = 0; i <= 4; i++) {
+    const v = max * i / 4, yy = y(v).toFixed(1);
+    s += `<line class="gl" x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}"/><text x="${pl - 8}" y="${+yy + 3}" text-anchor="end">${v}</text>`;
+  }
+  ser.forEach((d, i) => { if (i % 2 === (ser.length - 1) % 2) s += `<text x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="${i === ser.length - 1 ? 'end' : 'middle'}">${d.date.slice(5).replace('-', '/')}</text>`; });
+  s += `<line class="cur" id="chCur" x1="0" x2="0" y1="${pt}" y2="${H - pb}"/>`;
+  for (const c of CH_KEYS) {
+    const d = ser.map((r, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(r[c.k]).toFixed(1)}`).join('');
+    s += `<path class="ar" d="${d}L${x(ser.length - 1).toFixed(1)},${y(0)}L${pl},${y(0)}Z" fill="url(#ga-${c.k})"/>`;
+    s += `<path class="ln" d="${d}" stroke="${c.color}" pathLength="1"/>`;
+    s += ser.map((r, i) => `<circle class="pt" data-i="${i}" cx="${x(i).toFixed(1)}" cy="${y(r[c.k]).toFixed(1)}" r="3.5" fill="var(--panel)" stroke="${c.color}" stroke-width="2"/>`).join('');
+  }
+  s += `<rect class="hv" x="${pl}" y="0" width="${W - pl - pr}" height="${H - pb}"/></svg>`;
+  el.innerHTML = s;
+  const svgEl = el.querySelector('svg'), tip = $('#tip'), cur = $('#chCur');
+  svgEl.onmousemove = e => {
+    const r = svgEl.getBoundingClientRect();
+    const i = Math.max(0, Math.min(ser.length - 1, Math.round((e.clientX - r.left - pl) / ((W - pl - pr) / Math.max(1, ser.length - 1)))));
+    svgEl.querySelectorAll('.pt').forEach(p => p.style.opacity = +p.dataset.i === i ? 1 : 0);
+    cur.setAttribute('x1', x(i)); cur.setAttribute('x2', x(i)); cur.style.opacity = 1;
+    const d = ser[i];
+    tip.innerHTML = `<div class="tt">${d.date}</div>${CH_KEYS.map(c => `<div class="tr"><span><i class="sw" style="background:${c.color}"></i>${c.label}</span><b>${d[c.k]}</b></div>`).join('')}`;
+    tip.style.display = 'block';
+    const tx = e.clientX + 14 + tip.offsetWidth > innerWidth ? e.clientX - tip.offsetWidth - 14 : e.clientX + 14;
+    tip.style.left = tx + 'px'; tip.style.top = (e.clientY - 20) + 'px';
+  };
+  svgEl.onmouseleave = () => { tip.style.display = 'none'; cur.style.opacity = 0; svgEl.querySelectorAll('.pt').forEach(p => p.style.opacity = 0); };
+}
+let chartResize;
+addEventListener('resize', () => { clearTimeout(chartResize); chartResize = setTimeout(drawChart, 150); });
+
+/* ---- 處理管線 ---- */
+function pipeBlock(title, parts) {
+  const total = parts.reduce((a, p) => a + p[1], 0);
+  return `<div><div class="pipe-h"><b>${title}</b><span class="num">${total} 筆</span></div>
+    <div class="pipe-bar">${total ? parts.filter(p => p[1]).map(p => `<i style="flex-grow:${p[1]};background:${p[2]}" title="${p[0]} ${p[1]}"></i>`).join('') : ''}</div>
+    <div class="pipe-rows">${parts.map(p => `<div><i class="sw" style="background:${p[2]}"></i>${p[0]}<b>${p[1]}</b></div>`).join('')}</div></div>`;
+}
+function drawPipe() {
+  const el = $('#pipe'); if (!el || !S.stats) return;
+  const c = S.stats.comments || {}, p = S.stats.posts || {};
+  el.innerHTML = `<div class="pipe">
+    ${pipeBlock('留言', [['已送出', c.sent || 0, 'var(--ok)'], ['待送出', (c.approved || 0) + (c.sending || 0), 'var(--info)'], ['待審核', c.pending || 0, 'var(--warn)'], ['失敗', c.failed || 0, 'var(--err)'], ['略過／取消', (c.skipped || 0) + (c.rejected || 0), 'var(--ink-4)']])}
+    ${pipeBlock('貼文', [['已發佈', p.sent || 0, 'var(--ok)'], ['排程中', (p.scheduled || 0) + (p.sending || 0), 'var(--info)'], ['待審核', p.pending || 0, 'var(--warn)'], ['失敗', p.failed || 0, 'var(--err)']])}
+  </div>`;
+}
+
+/* ---- AI 用量與額度 ---- */
+const BILLING = {
+  claude_api: ['https://console.anthropic.com/settings/billing', 'Anthropic 後台'],
+  openai_api: ['https://platform.openai.com/settings/organization/billing/overview', 'OpenAI 後台'],
+};
+const NO_LIMITS = {
+  claude_cli: '下一次呼叫 AI 後，這裡會顯示 Claude 訂閱的 5 小時與每週額度使用率。',
+  codex_cli: 'Codex 只在互動模式記錄額度。在終端機執行一次 codex 並送出任一訊息，這裡就會讀到最新的 5 小時與每週使用率。',
+  claude_api: '下一次呼叫 AI 後會顯示每分鐘速率限制的剩餘量。',
+  openai_api: '下一次呼叫 AI 後會顯示每分鐘速率限制的剩餘量。',
+};
+function resetIn(ts) {
+  if (!ts) return '';
+  const sec = Math.round(+ts - Date.now() / 1000);
+  if (sec <= 0) return '已重置';
+  return sec < 3600 ? `${Math.ceil(sec / 60)} 分後重置` : sec < 86400 ? `${Math.floor(sec / 3600)} 小時 ${Math.round(sec % 3600 / 60)} 分後重置` : `${Math.floor(sec / 86400)} 天 ${Math.round(sec % 86400 / 3600)} 小時後重置`;
+}
+function gauge(w) {
+  const expired = w.resets_at && +w.resets_at < Date.now() / 1000;
+  const used = expired ? 0 : Math.max(0, Math.min(100, +w.used || 0));
+  const col = used >= 85 ? 'var(--err)' : used >= 60 ? 'var(--warn)' : 'var(--ok)';
+  const C = 2 * Math.PI * 26;
+  return `<div class="gauge">
+    <svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="var(--line)" stroke-width="6"/>
+      <circle class="gv" cx="32" cy="32" r="26" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round"
+        stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${C.toFixed(1)}" style="--to:${(C * (1 - used / 100)).toFixed(1)}" transform="rotate(-90 32 32)"/>
+      <text x="32" y="36" text-anchor="middle">${Math.round(used)}%</text></svg>
+    <div><b>${esc(w.label)}</b><span>已用 ${used.toFixed(used % 1 ? 1 : 0)}%，剩 ${(100 - used).toFixed(used % 1 ? 1 : 0)}%</span>
+      <span class="faint">${esc(w.detail || resetIn(w.resets_at))}</span></div></div>`;
+}
+function drawUsage(el, u) {
+  if (!el || !u) return;
+  const lim = u.limits, bill = BILLING[u.provider];
+  const ser = u.series || [], maxT = Math.max(1, ...ser.map(d => d.tokens));
+  const isCost = u.provider === 'claude_cli';
+  el.innerHTML = `<div class="card-h"><h3>${I.gauge}AI 用量與額度</h3><span class="pill plain">${esc(u.provider_name)}</span></div>
+    ${lim && lim.windows && lim.windows.length
+      ? `<div class="gauges">${lim.windows.map(gauge).join('')}</div>
+         <div class="faint" style="margin:8px 0 2px">資料來源：${esc(lim.source || '')}${lim.at ? `，更新於 ${esc(lim.at.slice(5, 16))}` : ''}</div>`
+      : `<div class="notice info">${I.info}<div>${NO_LIMITS[u.provider] || ''}</div></div>`}
+    <div class="ustats">
+      <div><small>今日呼叫</small><b>${u.today.calls}</b>${u.today.errors ? `<em>${u.today.errors} 次失敗</em>` : ''}</div>
+      <div><small>今日 token</small><b>${fmtN(u.today.inp + u.today.out)}</b><em>入 ${fmtN(u.today.inp)} / 出 ${fmtN(u.today.out)}</em></div>
+      <div><small>本月 token</small><b>${fmtN(u.month.inp + u.month.out)}</b><em>${u.month.calls} 次呼叫</em></div>
+      ${isCost ? `<div><small>本月等值 API 費用</small><b>$${(+u.month.cost).toFixed(2)}</b><em>訂閱不另計費，僅供參考</em></div>` : ''}
+    </div>
+    <div class="ubars" title="最近 14 天每日 token">${ser.map(d => `<i style="height:${Math.max(2, d.tokens / maxT * 100)}%" title="${d.date}：${fmtN(d.tokens)} token，${d.calls} 次"></i>`).join('')}</div>
+    <div class="row between faint" style="margin-top:4px"><span>${ser[0] ? ser[0].date.slice(5).replace('-', '/') : ''}</span><span>每日 token</span><span>今天</span></div>
+    ${bill ? `<div class="faint" style="margin-top:12px">帳戶儲值餘額官方沒有開放金鑰查詢，請到 <a class="link" href="${bill[0]}" target="_blank">${bill[1]}${I.ext.replace('<svg', '<svg style="width:11px;height:11px"')}</a> 查看。</div>` : ''}`;
+  requestAnimationFrame(() => el.querySelectorAll('.gv').forEach(c => c.style.strokeDashoffset = c.style.getPropertyValue('--to')));
+}
 
 /* ---- 總覽：目前狀態 + 接下來 ---- */
 const dur = sec => sec < 60 ? `${sec} 秒` : sec < 3600 ? `${Math.floor(sec / 60)} 分 ${sec % 60} 秒` : `${Math.floor(sec / 3600)} 小時 ${Math.floor(sec % 3600 / 60)} 分`;
 const until = sec => sec <= 30 ? '馬上' : sec < 3600 ? `${Math.round(sec / 60)} 分鐘後` : sec < 86400 ? `${Math.floor(sec / 3600)} 小時 ${Math.round(sec % 3600 / 60)} 分後` : '明天';
 const KIND_PILL = { '自動發文': 'info', '發文': 'info', '海巡': 'warn', '留言': 'ok' };
+const RADAR = c => `<svg class="radar" viewBox="0 0 100 100">
+  <defs><linearGradient id="sweepG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset="1" stop-color="${c}" stop-opacity=".45"/></linearGradient></defs>
+  <circle class="grid-l" cx="50" cy="50" r="46"/><circle class="grid-l" cx="50" cy="50" r="31"/><circle class="grid-l" cx="50" cy="50" r="16"/>
+  <path class="grid-l" d="M50 4v92M4 50h92"/>
+  <g class="sweep"><path d="M50 50 L50 4 A46 46 0 0 1 89.8 27 Z" fill="url(#sweepG)"/><path d="M50 50 L89.8 27" stroke="${c}" stroke-width="1.5"/></g>
+  <circle class="blip" cx="68" cy="34" r="2.5" fill="${c}"/><circle class="blip b2" cx="30" cy="62" r="2" fill="${c}"/><circle class="blip b3" cx="62" cy="72" r="1.8" fill="${c}"/>
+  <circle cx="50" cy="50" r="3" fill="${c}"/></svg>`;
 function drawNow() {
   const el = $('#nowCard');
   if (!el) return;
@@ -226,21 +415,20 @@ function drawNow() {
   S.nowBase = { at: Date.now(), elapsed: a.elapsed || 0 };
   let head;
   if (!st.running) {
-    head = `<div class="now-main paused"><span class="now-dot"></span><div><b>已暫停</b><span>自動工作都停下來了，按左下角「點擊啟動」繼續</span></div></div>`;
+    head = `<div class="now-main paused">${RADAR('var(--ink-4)')}<div><span class="label">引擎狀態</span><b>已暫停</b><span>自動工作都停下來了，按左下角「排程引擎」重新啟動</span></div></div>`;
   } else if (a.label) {
-    head = `<div class="now-main busy"><span class="now-spin"></span><div>
+    head = `<div class="now-main busy">${RADAR('var(--accent)')}<div><span class="label">正在執行</span>
       <b>${esc(a.label)}<span class="now-time" id="nowElapsed">已進行 ${dur(a.elapsed || 0)}</span></b>
       <span>${esc(a.detail)}</span>
       ${a.step ? `<span class="now-step">${I.corner}${esc(a.step)}</span>` : ''}</div></div>`;
   } else {
     const n = up[0];
-    head = `<div class="now-main idle"><span class="now-dot"></span><div><b>待命中</b>
-      <span>${n ? `下一件事：${until(n.in)}（${n.at.slice(11, 16)}）${esc(n.kind)} · ${esc(n.text)}` : '目前沒有排定的工作，到「自動發文」或「自動海巡」建立規則'}</span></div></div>`;
+    head = `<div class="now-main idle">${RADAR('var(--ok)')}<div><span class="label">引擎狀態</span><b>待命中</b>
+      <span>${n ? `下一件事 ${until(n.in)}（${n.at.slice(11, 16)}）：${esc(n.kind)} · ${esc(n.text)}` : '目前沒有排定的工作，到「自動發文」或「自動海巡」建立規則'}</span></div></div>`;
   }
-  el.innerHTML = `<div class="card-h"><h3>${I.radar}目前狀態</h3><span class="faint">每 3 秒更新</span></div>
-    <div class="now-grid">${head}
-      <div class="now-next"><div class="now-sub">接下來</div>
-        ${up.length ? up.map(u => `<div class="now-row"><span class="t">${u.at.slice(11, 16)}</span><span class="pill ${KIND_PILL[u.kind] || 'plain'}">${esc(u.kind)}</span><span class="m">${esc(u.text)}</span><span class="r">${until(u.in)}</span></div>`).join('')
+  el.innerHTML = `<div class="now-grid">${head}
+      <div class="now-next"><div class="now-sub"><span class="label">接下來</span><span class="faint">每 3 秒更新</span></div>
+        ${up.length ? `<div class="tl">${up.map(u => `<div class="now-row"><span class="t">${u.at.slice(11, 16)}</span><span class="pill ${KIND_PILL[u.kind] || 'plain'}">${esc(u.kind)}</span><span class="m">${esc(u.text)}</span><span class="r">${until(u.in)}</span></div>`).join('')}</div>`
           : '<div class="faint" style="padding:6px 0">沒有排定的工作</div>'}
       </div></div>`;
 }
@@ -249,12 +437,13 @@ setInterval(() => {
   if (el && S.nowBase) el.textContent = '已進行 ' + dur(S.nowBase.elapsed + Math.floor((Date.now() - S.nowBase.at) / 1000));
 }, 1000);
 
+const LV = { info: 'INFO', ok: 'OK', warn: 'WARN', error: 'ERR' };
 function drawLogs() {
   const el = $('#logs');
   if (!el) return;
   const stick = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-  el.innerHTML = S.logs.length ? S.logs.map(l => `<div class="log ${l.level}"><span class="t">${l.ts.slice(11, 19)}</span><span class="m">${esc(l.msg)}</span></div>`).join('')
-    : emptyBox(I.list, '還沒有紀錄', '');
+  el.innerHTML = S.logs.length ? S.logs.map(l => `<div class="log ${l.level}"><span class="t">${l.ts.slice(11, 19)}</span><span class="lv">${LV[l.level] || 'INFO'}</span><span class="m">${esc(l.msg)}</span></div>`).join('')
+    : emptyBox(I.terminal, '還沒有紀錄', '');
   if (stick) el.scrollTop = el.scrollHeight;
 }
 
@@ -793,7 +982,7 @@ R.settings = async () => {
   }[p] || '';
   const loginRow = meta.login ? `<div class="row"><button class="btn" data-login="${p}">${I.globe}${meta.login}</button><span class="faint">${meta.loginHint}</span></div>` : '';
   $('#view').innerHTML = `<div class="stack">
-    <div class="card"><div class="card-h"><h3>${I.wand}AI 寫手</h3>${s.ai_tested === '1' && p === s.ai_provider ? '<span class="pill ok">已測試可用</span>' : '<span class="pill warn">尚未測試</span>'}</div>
+    <div class="card"><div class="card-h"><h3>${I.cpu}AI 寫手</h3>${s.ai_tested === '1' && p === s.ai_provider ? '<span class="pill ok">已測試可用</span>' : '<span class="pill warn">尚未測試</span>'}</div>
       <div class="prov">${Object.entries(s.providers).map(([k, name]) => `
         <button class="prov-item ${p === k ? 'on' : ''}" data-prov="${k}">
           <div class="prov-top"><span class="radio"></span><b>${name}</b><span class="prov-st" id="st-${k}"></span></div>
@@ -809,6 +998,7 @@ R.settings = async () => {
         <div class="row"><button class="btn primary" id="sTest">${I.play}測試 AI</button><span class="faint" id="testOut"></span></div>
       </div>
     </div>
+    <div class="card" id="usageCard"></div>
     <div class="grid g2" style="align-items:start">
       <div class="card"><div class="card-h"><h3>${I.user}帳號定位</h3></div>
         <div class="field"><label>所有發文、留言共用的背景設定</label><textarea class="textarea" id="sBrand" rows="5" placeholder="例如：台中專業汽車美容店，主打鍍膜與內裝清潔，老闆親自經營">${esc(s.brand_persona)}</textarea></div></div>
@@ -829,6 +1019,8 @@ R.settings = async () => {
     return d;
   };
   bindLimitWarn($('#sHour'), $('#hourWarn'), 'comment');
+  if (p === s.ai_provider) api('GET', '/api/ai/usage').then(u => drawUsage($('#usageCard'), u)).catch(() => { });
+  else $('#usageCard').remove();
   $('#view').querySelectorAll('[data-model]').forEach(b => b.onclick = () => {
     $('#view').querySelectorAll('[data-model]').forEach(x => x.classList.remove('on'));
     b.classList.add('on'); $('#sModelSel').value = b.dataset.model;
@@ -884,7 +1076,7 @@ function pollLogin(p) {
 
 /* ---------------- 輪詢 ---------------- */
 async function refreshState() {
-  try { S.state = await api('GET', '/api/state'); renderNav(); drawNow(); } catch { }
+  try { S.state = await api('GET', '/api/state'); renderNav(); drawNow(); drawKpis(); } catch { }
 }
 async function refreshLogs() {
   try {
@@ -910,4 +1102,5 @@ function softRefresh() {
   await go('home');
   setInterval(refreshState, 3000);
   setInterval(refreshLogs, 3000);
+  setInterval(refreshHome, 30000);
 })();

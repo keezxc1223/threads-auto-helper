@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import tempfile
 import uuid
+from datetime import datetime
 
 from . import db
 
@@ -33,6 +34,86 @@ class AIError(Exception):
     pass
 
 
+# ---------- 用量紀錄 ----------
+def _record(provider: str, model: str = "", inp: int = 0, out: int = 0, cost: float = 0.0, ok: bool = True,
+            windows: list | None = None, source: str = ""):
+    """每次呼叫 AI 記一筆用量；windows 是額度視窗（已用百分比），有拿到才更新。"""
+    try:
+        db.run("INSERT INTO ai_usage(ts,provider,model,input_tokens,output_tokens,cost_usd,ok) VALUES(?,?,?,?,?,?,?)",
+               (db.now(), provider, model or "", int(inp or 0), int(out or 0), float(cost or 0), 1 if ok else 0))
+        if windows:
+            db.set_setting(f"ai_limits_{provider}", json.dumps(
+                {"windows": windows, "at": db.now(), "source": source}, ensure_ascii=False))
+    except Exception:
+        pass
+
+
+def _win_label(minutes: int) -> str:
+    if minutes == 300:
+        return "5 小時"
+    if minutes == 10080:
+        return "每週"
+    if minutes and minutes % 1440 == 0:
+        return f"{minutes // 1440} 天"
+    if minutes and minutes % 60 == 0:
+        return f"{minutes // 60} 小時"
+    return f"{minutes} 分鐘"
+
+
+def _header_windows(headers, pairs: list[tuple[str, str, str]]) -> list:
+    """API 回應標頭裡的速率限制 → 額度視窗。pairs: (label, limit 標頭, remaining 標頭)"""
+    out = []
+    for label, lk, rk in pairs:
+        try:
+            lim, rem = float(headers.get(lk)), float(headers.get(rk))
+        except (TypeError, ValueError):
+            continue
+        if lim > 0:
+            out.append({"key": lk, "label": label, "used": round((1 - rem / lim) * 100, 1),
+                        "detail": f"剩 {int(rem):,} / {int(lim):,}"})
+    return out
+
+
+def codex_limits() -> dict | None:
+    """Codex exec 不回報額度，改讀使用者最近一次互動對話紀錄裡的 rate_limits（唯讀）。"""
+    home = os.environ.get("CODEX_HOME") or os.path.join(os.path.expanduser("~"), ".codex")
+    root = os.path.join(home, "sessions")
+    if not os.path.isdir(root):
+        return None
+    files = []
+    for dp, _, fs in os.walk(root):
+        files += [os.path.join(dp, f) for f in fs if f.endswith(".jsonl")]
+    files.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+    for path in files[:8]:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                lines = [l for l in f if '"rate_limits"' in l]
+        except OSError:
+            continue
+        for line in reversed(lines):
+            try:
+                obj = json.loads(line)
+            except ValueError:
+                continue
+            rl = (obj.get("payload") or {}).get("rate_limits") or obj.get("rate_limits")
+            if not isinstance(rl, dict):
+                continue
+            wins = []
+            for k in ("primary", "secondary"):
+                w = rl.get(k)
+                if isinstance(w, dict) and w.get("used_percent") is not None:
+                    wins.append({"key": k, "label": _win_label(int(w.get("window_minutes") or 0)),
+                                 "used": float(w["used_percent"]), "resets_at": w.get("resets_at")})
+            if wins:
+                ts = obj.get("timestamp") or ""
+                try:
+                    ts = datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone().strftime("%Y-%m-%d %H:%M:%S")
+                except ValueError:
+                    ts = ts[:19].replace("T", " ")
+                return {"windows": wins, "at": ts, "source": "Codex 最近一次互動對話"}
+    return None
+
+
 # ---------- 訂閱登入（CLI） ----------
 def _cli(name: str) -> str | None:
     return shutil.which(name)
@@ -50,21 +131,36 @@ def _ask_claude_cli(system: str, prompt: str) -> str:
     exe = _cli("claude")
     if not exe:
         raise AIError("找不到 Claude Code，請先安裝（npm i -g @anthropic-ai/claude-code）")
-    # 用 json 輸出只取最終 result，避免推理過程混進文字
-    args = [exe, "-p", "--output-format", "json", "--tools", "", "--no-session-persistence",
+    # stream-json 只取最終 result（避免推理過程混進文字），順便拿用量與訂閱額度
+    args = [exe, "-p", "--output-format", "stream-json", "--verbose", "--tools", "", "--no-session-persistence",
             "--strict-mcp-config", "--system-prompt", system]
     model = db.get_setting("cli_model").strip()
     if model:
         args += ["--model", model]
     r = _run(args, prompt)
     raw = r.stdout.decode("utf-8", "replace").strip()
-    out, failed = "", True
-    try:
-        data = json.loads(raw)
+    out, failed, data, windows = "", True, {}, []
+    for line in raw.splitlines():
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if ev.get("type") == "result":
+            data = ev
+        elif ev.get("type") == "rate_limit_event":
+            uw = (ev.get("rate_limit_info") or {}).get("unifiedWindows") or {}
+            names = {"five_hour": "5 小時", "seven_day": "每週"}
+            windows = [{"key": k, "label": names.get(k, k.replace("_", " ")), "used": round(float(w.get("utilization") or 0) * 100, 1),
+                        "resets_at": w.get("resetsAt"), "status": w.get("status", "")}
+                       for k, w in uw.items() if isinstance(w, dict)]
+    if data:
         out = (data.get("result") or "").strip()
         failed = bool(data.get("is_error"))
-    except ValueError:
-        pass
+        u = data.get("usage") or {}
+        mu = data.get("modelUsage") or {}
+        _record("claude_cli", next(iter(mu), model),
+                (u.get("input_tokens") or 0) + (u.get("cache_creation_input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0),
+                u.get("output_tokens") or 0, data.get("total_cost_usd") or 0, not failed, windows, "Claude Code")
     if r.returncode != 0 or failed or not out:
         err = (r.stderr.decode("utf-8", "replace") or out or raw).strip()
         if "login" in err.lower() or "auth" in err.lower():
@@ -87,14 +183,28 @@ def _ask_codex_cli(system: str, prompt: str) -> str:
         args += ["-m", model]
     args.append("-")
     full = f"{system}\n\n---\n\n{prompt}\n\n（直接輸出結果文字，不要執行任何指令、不要讀寫檔案。）"
+    args.insert(-1, "--json")  # stdout 改為 JSONL 事件，可取得 token 用量；結果仍寫在 -o 檔
     r = _run(args, full)
     out = ""
     if os.path.exists(out_file):
         with open(out_file, encoding="utf-8", errors="replace") as f:
             out = f.read().strip()
         os.remove(out_file)
+    usage, ev_err = {}, ""
+    for line in r.stdout.decode("utf-8", "replace").splitlines():
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if ev.get("type") == "turn.completed":
+            usage = ev.get("usage") or {}
+        elif ev.get("type") in ("error", "turn.failed"):
+            ev_err = ev.get("message") or (ev.get("error") or {}).get("message") or ev_err
+    _record("codex_cli", model, usage.get("input_tokens") or 0,
+            (usage.get("output_tokens") or 0) + (usage.get("reasoning_output_tokens") or 0), 0,
+            r.returncode == 0 and bool(out))
     if r.returncode != 0 or not out:
-        err = r.stderr.decode("utf-8", "replace").strip()
+        err = (r.stderr.decode("utf-8", "replace").strip() + " " + ev_err).strip()
         if "login" in err.lower() or "auth" in err.lower():
             raise AIError("ChatGPT 尚未登入，請到「設定」按「登入 ChatGPT」")
         raise AIError(f"Codex 錯誤：{err[-200:]}")
@@ -152,10 +262,11 @@ def _ask_claude_api(system: str, prompt: str, max_tokens: int) -> str:
     client = anthropic.Anthropic(api_key=key)
     try:
         if model in FALLBACK_MODELS:
-            resp = client.beta.messages.create(betas=["server-side-fallback-2026-07-01"],
-                                               fallbacks="default", **kwargs)
+            raw = client.beta.messages.with_raw_response.create(betas=["server-side-fallback-2026-07-01"],
+                                                                fallbacks="default", **kwargs)
         else:
-            resp = client.messages.create(**kwargs)
+            raw = client.messages.with_raw_response.create(**kwargs)
+        resp = raw.parse()
     except anthropic.AuthenticationError:
         raise AIError("Claude API Key 無效")
     except anthropic.RateLimitError:
@@ -164,6 +275,15 @@ def _ask_claude_api(system: str, prompt: str, max_tokens: int) -> str:
         raise AIError(f"Claude API 錯誤（{e.status_code}）：{e.message}")
     except anthropic.APIConnectionError:
         raise AIError("連不上 Claude API，請檢查網路")
+    u = resp.usage
+    _record("claude_api", getattr(resp, "model", model),
+            (u.input_tokens or 0) + (getattr(u, "cache_creation_input_tokens", 0) or 0) + (getattr(u, "cache_read_input_tokens", 0) or 0),
+            u.output_tokens or 0, 0, resp.stop_reason != "refusal",
+            _header_windows(raw.headers, [
+                ("每分鐘請求數", "anthropic-ratelimit-requests-limit", "anthropic-ratelimit-requests-remaining"),
+                ("每分鐘輸入 token", "anthropic-ratelimit-input-tokens-limit", "anthropic-ratelimit-input-tokens-remaining"),
+                ("每分鐘輸出 token", "anthropic-ratelimit-output-tokens-limit", "anthropic-ratelimit-output-tokens-remaining"),
+            ]), "Claude API 回應標頭")
     if resp.stop_reason == "refusal":
         raise AIError("AI 拒絕產生這段內容")
     return "".join(b.text for b in resp.content if b.type == "text").strip()
@@ -178,7 +298,8 @@ def _ask_openai_api(system: str, prompt: str) -> str:
     if not model:
         raise AIError("請先到「設定」偵測並選擇 OpenAI 模型")
     try:
-        resp = openai.OpenAI(api_key=key).responses.create(model=model, instructions=system, input=prompt)
+        raw = openai.OpenAI(api_key=key).responses.with_raw_response.create(model=model, instructions=system, input=prompt)
+        resp = raw.parse()
     except openai.AuthenticationError:
         raise AIError("OpenAI API Key 無效")
     except openai.RateLimitError:
@@ -187,6 +308,13 @@ def _ask_openai_api(system: str, prompt: str) -> str:
         raise AIError(f"OpenAI 錯誤（{e.status_code}）：{e.message}")
     except openai.APIConnectionError:
         raise AIError("連不上 OpenAI，請檢查網路")
+    u = resp.usage
+    _record("openai_api", getattr(resp, "model", model), getattr(u, "input_tokens", 0) if u else 0,
+            getattr(u, "output_tokens", 0) if u else 0, 0, True,
+            _header_windows(raw.headers, [
+                ("每分鐘請求數", "x-ratelimit-limit-requests", "x-ratelimit-remaining-requests"),
+                ("每分鐘 token", "x-ratelimit-limit-tokens", "x-ratelimit-remaining-tokens"),
+            ]), "OpenAI 回應標頭")
     return (resp.output_text or "").strip()
 
 

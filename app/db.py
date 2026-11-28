@@ -100,6 +100,17 @@ CREATE TABLE IF NOT EXISTS settings(
   key TEXT PRIMARY KEY,
   value TEXT
 );
+CREATE TABLE IF NOT EXISTS ai_usage(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts TEXT,
+  provider TEXT,
+  model TEXT DEFAULT '',
+  input_tokens INTEGER DEFAULT 0,
+  output_tokens INTEGER DEFAULT 0,
+  cost_usd REAL DEFAULT 0,
+  ok INTEGER DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS ai_usage_ts ON ai_usage(ts);
 """
 
 DEFAULT_SETTINGS = {

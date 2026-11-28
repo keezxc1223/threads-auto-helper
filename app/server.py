@@ -56,6 +56,53 @@ def state():
     }
 
 
+@app.get("/api/stats")
+def stats(days: int = 14):
+    """總覽圖表用：最近 N 天每天發文／留言數量，與各狀態合計。"""
+    days = max(1, min(days, 60))
+    start = (datetime.now() - timedelta(days=days - 1)).strftime("%Y-%m-%d")
+    posts = {r["d"]: r["n"] for r in db.all(
+        "SELECT substr(posted_at,1,10) d, COUNT(*) n FROM posts WHERE status='sent' AND posted_at>=? GROUP BY d", (start,))}
+    comments = {r["d"]: r["n"] for r in db.all(
+        "SELECT substr(sent_at,1,10) d, COUNT(*) n FROM comments WHERE status='sent' AND sent_at>=? GROUP BY d", (start,))}
+    series = []
+    for i in range(days):
+        d = (datetime.now() - timedelta(days=days - 1 - i)).strftime("%Y-%m-%d")
+        series.append({"date": d, "posts": posts.get(d, 0), "comments": comments.get(d, 0)})
+    cstat = {r["status"]: r["n"] for r in db.all("SELECT status, COUNT(*) n FROM comments GROUP BY status")}
+    pstat = {r["status"]: r["n"] for r in db.all("SELECT status, COUNT(*) n FROM posts GROUP BY status")}
+    return {"series": series, "comments": cstat, "posts": pstat}
+
+
+@app.get("/api/ai/usage")
+def ai_usage(days: int = 14):
+    """AI 用量（本機紀錄）＋目前來源的額度視窗。"""
+    days = max(1, min(days, 60))
+    p = db.get_setting("ai_provider") or "claude_cli"
+    start = (datetime.now() - timedelta(days=days - 1)).strftime("%Y-%m-%d")
+    q = "SELECT COUNT(*) calls, COALESCE(SUM(input_tokens),0) inp, COALESCE(SUM(output_tokens),0) out, " \
+        "COALESCE(SUM(cost_usd),0) cost, COALESCE(SUM(ok=0),0) errors FROM ai_usage WHERE provider=? AND ts LIKE ?"
+    today = db.one(q, (p, db.today() + "%"))
+    month = db.one(q, (p, datetime.now().strftime("%Y-%m") + "%"))
+    daily = {r["d"]: r for r in db.all(
+        "SELECT substr(ts,1,10) d, COUNT(*) calls, SUM(input_tokens+output_tokens) tokens, SUM(cost_usd) cost "
+        "FROM ai_usage WHERE provider=? AND ts>=? GROUP BY d", (p, start))}
+    series = []
+    for i in range(days):
+        d = (datetime.now() - timedelta(days=days - 1 - i)).strftime("%Y-%m-%d")
+        r = daily.get(d) or {}
+        series.append({"date": d, "calls": r.get("calls") or 0, "tokens": r.get("tokens") or 0, "cost": r.get("cost") or 0})
+    if p == "codex_cli":
+        limits = ai.codex_limits()
+    else:
+        try:
+            limits = json.loads(db.get_setting(f"ai_limits_{p}") or "null")
+        except ValueError:
+            limits = None
+    return {"provider": p, "provider_name": ai.PROVIDERS.get(p, p), "today": today, "month": month,
+            "series": series, "limits": limits}
+
+
 @app.post("/api/worker/toggle")
 def toggle():
     on = db.get_setting("worker_running") != "1"
