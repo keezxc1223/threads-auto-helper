@@ -11,10 +11,12 @@
   [role=listbox] 建議，每個 li[role=option] 的 id 就是名稱（第一個通常是完全相同的主題；社群項目會多一行
   「N 位成員」）。點選後清單關閉、欄位保留該名稱
 """
+import functools
 import json
 import os
 import random
 import re
+import threading
 import time
 import urllib.parse
 from datetime import datetime, timedelta, timezone
@@ -144,6 +146,22 @@ def _with_page(account_id: int):
     return Browser(account_id).page()
 
 
+_acc_locks: dict[int, threading.RLock] = {}
+_acc_locks_guard = threading.Lock()
+
+
+def _locked(fn):
+    """同一個帳號的瀏覽器一次只做一件事（排程與網頁上的手動操作可能同時呼叫）。"""
+    @functools.wraps(fn)
+    def wrapper(account_id: int, *args, **kwargs):
+        with _acc_locks_guard:
+            lock = _acc_locks.setdefault(account_id, threading.RLock())
+        with lock:
+            return fn(account_id, *args, **kwargs)
+    return wrapper
+
+
+@_locked
 def check_login(account_id: int) -> dict:
     page = _with_page(account_id)
     try:
@@ -153,6 +171,7 @@ def check_login(account_id: int) -> dict:
         page.close()
 
 
+@_locked
 def search(account_id: int, keyword: str, recent: bool = True, limit: int = 20) -> list[dict]:
     page = _with_page(account_id)
     try:
@@ -253,6 +272,7 @@ JS_REPLY_EXPAND = r"""(() => {
 })()""" % JS_REPLY_BOX
 
 
+@_locked
 def reply(account_id: int, post_url: str, text: str, images: list[str] | None = None, progress=_noop):
     images = [p for p in (images or []) if os.path.exists(p)]
     page = _with_page(account_id)
@@ -331,6 +351,7 @@ def _scan_profile(page, username: str, texts: list[str], max_scroll: int = 6,
     return found
 
 
+@_locked
 def find_post_urls(account_id: int, username: str, texts: list[str]) -> dict[int, str]:
     """替已發佈但沒有網址的貼文補上連結。"""
     page = _with_page(account_id)
@@ -345,6 +366,7 @@ def find_post_urls(account_id: int, username: str, texts: list[str]) -> dict[int
         page.close()
 
 
+@_locked
 def publish(account_id: int, text: str, images: list[str] | None = None, progress=_noop, tag: str = "") -> str:
     """發文，成功後回傳貼文網址（找不到時回傳空字串，不影響發文結果）。tag：要發到的社群或主題。"""
     page = _with_page(account_id)

@@ -428,6 +428,8 @@ input[type="number"] { font-family: var(--mono); }
 .now-main .now-time { font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--ink-3); }
 .now-main .now-step { display: flex; gap: 6px; align-items: flex-start; color: var(--accent-ink); font-weight: 600; }
 .now-main .now-step svg { width: 14px; height: 14px; margin-top: 3px; flex: none; }
+.now-main .now-multi { display: flex; flex-direction: column; gap: 3px; padding: 8px 0 8px 10px; border-left: 2px solid var(--accent-bg); }
+.now-main .now-multi b { font-size: 15px; }
 .now-main.busy b { color: var(--accent-ink); }
 .now-main.idle b { color: var(--ok); }
 .now-main.paused b { color: var(--ink-2); }

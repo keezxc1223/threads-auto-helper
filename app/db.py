@@ -126,6 +126,8 @@ DEFAULT_SETTINGS = {
     "codex_model": "",
     "hourly_comment_limit": "6",
     "worker_running": "1",
+    "run_mode": "single",
+    "max_parallel": "2",
     "brand_persona": "",
 }
 

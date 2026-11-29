@@ -3,29 +3,100 @@
 2. 到點發出排程貼文（含手動排程）
 3. 海巡：搜關鍵字 → AI 寫留言 → 直接進送出佇列
 4. 送出佇列：每個帳號每小時最多 N 則，間隔自動隨機分散
-全部依序執行，同一時間只操作一個瀏覽器。
+
+執行模式（設定 run_mode）：
+- single（預設）：一條執行緒依序處理所有帳號，同一時間只操作一個瀏覽器
+- parallel：每個帳號一條執行緒各自處理，同時開工的帳號數不超過 max_parallel
 """
 import json
 import random
 import threading
 import time
+from collections import deque
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 from . import ai, db, threads_bot
 
 _next_comment_at: dict[int, float] = {}
 
-# 目前正在做的事，給總覽頁顯示
-ACT = {"label": "", "detail": "", "step": "", "since": 0.0}
+# ---------- 目前動作（每條執行緒一格），給總覽頁顯示 ----------
+_ACTS: dict = {}
+_acts_lock = threading.Lock()
+_tls = threading.local()
+
+
+def _slot_key():
+    return getattr(_tls, "key", "main")
 
 
 def act(label: str = "", detail: str = "", step: str = ""):
-    """設定目前動作；label 為空代表待命。"""
-    ACT.update(label=label, detail=detail, step=step, since=time.time() if label else 0.0)
+    """設定目前執行緒的動作；label 為空代表待命。"""
+    k = _slot_key()
+    with _acts_lock:
+        if label:
+            _ACTS[k] = {"label": label, "detail": detail, "step": step, "since": time.time()}
+        else:
+            _ACTS.pop(k, None)
 
 
 def act_step(step: str):
-    ACT["step"] = step
+    with _acts_lock:
+        a = _ACTS.get(_slot_key())
+        if a:
+            a["step"] = step
+
+
+def activities() -> list[dict]:
+    """所有正在進行的動作，依開始時間排序。"""
+    now = time.time()
+    with _acts_lock:
+        items = [dict(a) for a in _ACTS.values()]
+    items.sort(key=lambda a: a["since"])
+    for a in items:
+        a["elapsed"] = int(now - a["since"])
+    return items
+
+
+def run_mode() -> str:
+    return "parallel" if db.get_setting("run_mode") == "parallel" else "single"
+
+
+def max_parallel() -> int:
+    return max(1, db.get_int("max_parallel"))
+
+
+# 多帳號模式下，同時開工的帳號數上限；先到先得排隊，避免一直有事做的帳號把名額佔住
+_slots_cv = threading.Condition()
+_slots_used = 0
+_slots_queue: deque = deque()
+
+
+@contextmanager
+def _slot():
+    global _slots_used
+    me = object()
+    with _slots_cv:
+        _slots_queue.append(me)
+        while _slots_queue[0] is not me or _slots_used >= max_parallel():
+            _slots_cv.wait(5)  # 上限可能被改大，定時重新檢查
+        _slots_queue.popleft()
+        _slots_used += 1
+        _slots_cv.notify_all()  # 讓下一個排隊的檢查還有沒有名額
+    try:
+        yield
+    finally:
+        with _slots_cv:
+            _slots_used -= 1
+            _slots_cv.notify_all()
+
+
+def _by_acc(sql: str, aid, args=(), tail: str = ""):
+    """在查詢加上「只看某帳號」的條件；aid 為 None 代表全部帳號。"""
+    if aid is not None:
+        sql += " AND account_id=?"
+        args = (*args, aid)
+    return db.all(sql + tail, args)
 
 
 def _short(s: str, n: int = 28) -> str:
@@ -101,9 +172,9 @@ def plan_next(rule: dict) -> str:
     return _fmt(nxt)
 
 
-def do_autopost() -> bool:
+def do_autopost(aid_filter=None) -> bool:
     now = datetime.now()
-    for rule in db.all("SELECT * FROM autopost WHERE enabled=1"):
+    for rule in _by_acc("SELECT * FROM autopost WHERE enabled=1", aid_filter):
         aid = rule["account_id"]
         if not rule["next_at"]:
             db.run("UPDATE autopost SET next_at=? WHERE account_id=?", (plan_next(rule), aid))
@@ -144,11 +215,12 @@ def do_autopost() -> bool:
     return False
 
 
-def do_due_post() -> bool:
-    p = db.one("SELECT * FROM posts WHERE status='scheduled' AND scheduled_at<=? ORDER BY scheduled_at LIMIT 1",
-               (db.now(),))
-    if not p:
+def do_due_post(aid_filter=None) -> bool:
+    rows = _by_acc("SELECT * FROM posts WHERE status='scheduled' AND scheduled_at<=?", aid_filter, (db.now(),),
+                   " ORDER BY scheduled_at LIMIT 1")
+    if not rows:
         return False
+    p = rows[0]
     aid = p["account_id"]
     db.run("UPDATE posts SET status='sending' WHERE id=?", (p["id"],))
     db.log(f"[{_account_name(aid)}] 開始發文 #{p['id']}")
@@ -166,8 +238,8 @@ def do_due_post() -> bool:
 
 
 # ---------- 留言 ----------
-def do_queued_comment() -> bool:
-    rows = db.all("SELECT * FROM comments WHERE status='approved' ORDER BY id")
+def do_queued_comment(aid_filter=None) -> bool:
+    rows = _by_acc("SELECT * FROM comments WHERE status='approved'", aid_filter, tail=" ORDER BY id")
     t = time.time()
     limit = hourly_limit()
     for c in rows:
@@ -262,8 +334,8 @@ def run_task(task: dict):
     db.log(f"[{name}] 海巡「{task['name']}」完成，{made} 則留言進入{where}", "ok")
 
 
-def do_due_task() -> bool:
-    for t in db.all("SELECT * FROM tasks WHERE enabled=1 ORDER BY id"):
+def do_due_task(aid_filter=None) -> bool:
+    for t in _by_acc("SELECT * FROM tasks WHERE enabled=1", aid_filter, tail=" ORDER BY id"):
         last = t["last_run"]
         if last:
             due = datetime.strptime(last, "%Y-%m-%d %H:%M:%S") + timedelta(minutes=t["interval_min"])
@@ -309,33 +381,114 @@ def upcoming(max_items: int = 8) -> list[dict]:
     return items[:max_items]
 
 
+STEPS = [do_autopost, do_due_post, do_queued_comment, do_due_task]
+
+
+class _Wake:
+    """server 呼叫 worker.wake.set() 時，主執行緒與各帳號執行緒都要叫醒。"""
+
+    def __init__(self, owner: "Worker"):
+        self.owner = owner
+        self.ev = threading.Event()
+
+    def set(self):
+        self.ev.set()
+        with self.owner._lock:
+            evs = list(self.owner._events.values())
+        for e in evs:
+            e.set()
+
+
 class Worker(threading.Thread):
     def __init__(self):
         super().__init__(daemon=True)
-        self.wake = threading.Event()
+        self._lock = threading.Lock()
+        self._threads: dict[int, threading.Thread] = {}
+        self._events: dict[int, threading.Event] = {}
+        self.wake = _Wake(self)
 
     @property
     def busy(self) -> str:
-        return ACT["label"]
+        acts = activities()
+        if not acts:
+            return ""
+        return acts[0]["label"] if len(acts) == 1 else f"{len(acts)} 個帳號執行中"
+
+    def _alive(self) -> bool:
+        with self._lock:
+            return any(t.is_alive() for t in self._threads.values())
+
+    # ---------- 依序模式 ----------
+    def _run_single(self) -> bool:
+        did = False
+        for fn in STEPS:
+            try:
+                did = fn() or did
+            finally:
+                act()
+        return did
+
+    # ---------- 多帳號模式 ----------
+    def _spawn_accounts(self):
+        ids = [r["id"] for r in db.all("SELECT id FROM accounts ORDER BY id")]
+        with self._lock:
+            for aid in ids:
+                t = self._threads.get(aid)
+                if t and t.is_alive():
+                    continue
+                ev = threading.Event()
+                t = threading.Thread(target=self._account_loop, args=(aid, ev), daemon=True, name=f"account-{aid}")
+                self._threads[aid] = t
+                self._events[aid] = ev
+                t.start()
+
+    def _account_loop(self, aid: int, ev: threading.Event):
+        _tls.key = aid
+        try:
+            while run_mode() == "parallel" and db.one("SELECT 1 FROM accounts WHERE id=?", (aid,)):
+                did = False
+                try:
+                    if db.get_setting("worker_running") == "1":
+                        for fn in STEPS:
+                            with _slot():
+                                # 等名額期間可能被暫停或切回依序，拿到名額後再確認一次
+                                if run_mode() != "parallel" or db.get_setting("worker_running") != "1":
+                                    break
+                                try:
+                                    did = fn(aid) or did
+                                finally:
+                                    act()
+                except Exception as e:
+                    db.log(f"[{_account_name(aid)}] 排程錯誤：{e}", "error")
+                if did:
+                    continue
+                ev.wait(10)
+                ev.clear()
+        finally:
+            act()
+            with self._lock:
+                if self._threads.get(aid) is threading.current_thread():
+                    self._threads.pop(aid, None)
+                    self._events.pop(aid, None)
 
     def run(self):
-        steps = [("寫文中", do_autopost), ("發文中", do_due_post),
-                 ("留言中", do_queued_comment), ("海巡中", do_due_task)]
+        _tls.key = "main"
         while True:
             did = False
+            waiting = False
             try:
-                if db.get_setting("worker_running") == "1":
-                    for label, fn in steps:
-                        try:
-                            did = fn() or did
-                        finally:
-                            act()
+                if run_mode() == "parallel":
+                    self._spawn_accounts()
+                elif self._alive():
+                    waiting = True  # 剛切回依序：等各帳號把手上的事做完再接手，避免同時操作
+                elif db.get_setting("worker_running") == "1":
+                    did = self._run_single()
             except Exception as e:
                 db.log(f"排程錯誤：{e}", "error")
             if did:
                 continue
-            self.wake.wait(10)
-            self.wake.clear()
+            self.wake.ev.wait(2 if waiting else 10)
+            self.wake.ev.clear()
 
 
 worker = Worker()

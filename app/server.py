@@ -1,7 +1,6 @@
 import base64
 import json
 import os
-import time
 import uuid
 from datetime import datetime, timedelta
 
@@ -39,7 +38,9 @@ def state():
         "version": __version__,
         "running": db.get_setting("worker_running") == "1",
         "busy": worker.busy,
-        "activity": {**worker_mod.ACT, "elapsed": int(time.time() - worker_mod.ACT["since"]) if worker_mod.ACT["since"] else 0},
+        "activities": worker_mod.activities(),
+        "run_mode": worker_mod.run_mode(),
+        "max_parallel": worker_mod.max_parallel(),
         "upcoming": worker_mod.upcoming(),
         "ai_provider": ai.PROVIDERS.get(db.get_setting("ai_provider"), ""),
         "accounts": db.one("SELECT COUNT(*) n FROM accounts")["n"],
@@ -466,7 +467,17 @@ def put_settings(data: dict = Body(...)):
             if k in ("ai_provider", "api_key", "openai_key", "model", "openai_model", "cli_model", "codex_model") \
                     and db.get_setting(k) != str(v).strip():
                 db.set_setting("ai_tested", "0")
+            if k == "run_mode" and str(v).strip() not in ("single", "parallel"):
+                continue
+            if k == "max_parallel":
+                try:
+                    v = max(1, int(v))
+                except (TypeError, ValueError):
+                    continue
+            if k == "run_mode" and db.get_setting(k) != str(v).strip():
+                db.log("執行模式改為「" + ("多帳號同時" if v == "parallel" else "依序") + "」", "ok")
             db.set_setting(k, str(v).strip())
+    worker.wake.set()
     return {"ok": True}
 
 

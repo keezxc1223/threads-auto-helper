@@ -164,8 +164,7 @@ function renderNav() {
   t.innerHTML = `${BEACON}<span class="st"><span class="lbl">${on ? '運作中' : '已暫停'}</span><span class="sub">${on ? '點擊暫停' : '點擊啟動'}</span></span><span class="key">${I.power}</span>`;
   if (st.version) $('#ver').textContent = 'v' + st.version;
   $('#busy').innerHTML = st.busy ? `${SPIN}<span>${esc(st.busy)}</span>` : '';
-  $('#busy').title = st.activity && st.activity.label ? `${st.activity.detail}
-${st.activity.step || ''}` : '';
+  $('#busy').title = (st.activities || []).map(a => `${a.detail}${a.step ? '\n' + a.step : ''}`).join('\n\n');
   renderSys();
 }
 
@@ -414,16 +413,22 @@ const RADAR = c => `<svg class="radar" viewBox="0 0 100 100">
 function drawNow() {
   const el = $('#nowCard');
   if (!el) return;
-  const st = S.state, a = st.activity || {}, up = st.upcoming || [];
-  S.nowBase = { at: Date.now(), elapsed: a.elapsed || 0 };
+  const st = S.state, acts = st.activities || [], a = acts[0] || {}, up = st.upcoming || [];
+  S.nowBase = Date.now();
+  const el_ = x => `<span class="now-time" data-el="${x.elapsed || 0}">已進行 ${dur(x.elapsed || 0)}</span>`;
   let mode, color, txt;
   if (!st.running) {
     mode = 'paused'; color = 'var(--ink-4)';
     txt = `<span class="label">引擎狀態</span><b>已暫停</b><span>自動工作都停下來了，按左下角「排程引擎」重新啟動</span>`;
+  } else if (acts.length > 1) {
+    mode = 'busy'; color = 'var(--accent)';
+    txt = `<span class="label">正在執行 · ${acts.length} 個帳號同時（上限 ${st.max_parallel}）</span>
+      ${acts.map(x => `<div class="now-multi"><b>${esc(x.label)}${el_(x)}</b><span>${esc(x.detail)}</span>
+        ${x.step ? `<span class="now-step">${I.corner}${esc(x.step)}</span>` : ''}</div>`).join('')}`;
   } else if (a.label) {
     mode = 'busy'; color = 'var(--accent)';
-    txt = `<span class="label">正在執行</span>
-      <b>${esc(a.label)}<span class="now-time" id="nowElapsed">已進行 ${dur(a.elapsed || 0)}</span></b>
+    txt = `<span class="label">正在執行${st.run_mode === 'parallel' ? ` · 多帳號同時（上限 ${st.max_parallel}）` : ''}</span>
+      <b>${esc(a.label)}${el_(a)}</b>
       <span>${esc(a.detail)}</span>
       ${a.step ? `<span class="now-step">${I.corner}${esc(a.step)}</span>` : ''}`;
   } else {
@@ -453,8 +458,9 @@ function drawNow() {
   if (sw && mode !== 'paused') sw.style.animation = `spin ${period}s linear ${-(performance.now() / 1000 % period).toFixed(3)}s infinite`;
 }
 setInterval(() => {
-  const el = $('#nowElapsed');
-  if (el && S.nowBase) el.textContent = '已進行 ' + dur(S.nowBase.elapsed + Math.floor((Date.now() - S.nowBase.at) / 1000));
+  if (!S.nowBase) return;
+  const add = Math.floor((Date.now() - S.nowBase) / 1000);
+  document.querySelectorAll('#nowCard [data-el]').forEach(e => { e.textContent = '已進行 ' + dur(+e.dataset.el + add); });
 }, 1000);
 
 const LV = { info: 'INFO', ok: 'OK', warn: 'WARN', error: 'ERR' };
@@ -1228,7 +1234,13 @@ R.settings = async () => {
     <div class="grid g2" style="align-items:start">
       <div class="card"><div class="card-h"><h3>${I.user}帳號定位</h3></div>
         <div class="field"><label>所有發文、留言共用的背景設定</label><textarea class="textarea" id="sBrand" rows="5" placeholder="例如：台中專業汽車美容店，主打鍍膜與內裝清潔，老闆親自經營">${esc(s.brand_persona)}</textarea></div></div>
-      <div class="card"><div class="card-h"><h3>${I.shield}頻率限制</h3></div><div class="stack">
+      <div class="card"><div class="card-h"><h3>${I.shield}執行與頻率</h3></div><div class="stack">
+        <div class="field"><label>執行模式</label>
+          <div class="seg" id="sMode">${[['single', '依序（一次一個帳號）'], ['parallel', '多帳號同時']].map(([k, l]) =>
+            `<button data-v="${k}" class="${(s.run_mode || 'single') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+          <span class="hint" id="sModeHint"></span></div>
+        <div class="field" id="sParWrap"><label>最多同時操作幾個帳號</label><input class="input" type="number" min="1" id="sPar" value="${esc(s.max_parallel || '2')}" style="width:140px">
+          <span class="hint">每個帳號一個 Chrome，同時越多越吃電腦資源，AI 呼叫也越集中。建議 2～3 個</span></div>
         <div class="field"><label>每個帳號每小時最多留言</label><input class="input" type="number" min="1" id="sHour" value="${esc(s.hourly_comment_limit)}" style="width:140px">
           <span class="hint">留言會平均分散在一小時內並加上隨機誤差。數量由你決定，新帳號建議 3～6 則</span></div>
         <div id="hourWarn"></div>
@@ -1238,12 +1250,25 @@ R.settings = async () => {
     <div class="row end"><button class="btn accent" id="sSave">${I.check}儲存設定</button></div>
   </div>`;
   const collect = () => {
-    const d = { ai_provider: p, brand_persona: $('#sBrand').value, hourly_comment_limit: Math.max(1, Math.round(+$('#sHour').value) || 6) };
+    const d = { ai_provider: p, brand_persona: $('#sBrand').value, hourly_comment_limit: Math.max(1, Math.round(+$('#sHour').value) || 6),
+      run_mode: $('#sMode .on').dataset.v, max_parallel: Math.max(1, Math.round(+$('#sPar').value) || 2) };
     d[meta.key] = $('#sModelSel').value;
     if ($('#sKey')) d.api_key = $('#sKey').value;
     if ($('#sOKey')) d.openai_key = $('#sOKey').value;
     return d;
   };
+  const modeUi = () => {
+    const par = $('#sMode .on').dataset.v === 'parallel';
+    $('#sParWrap').style.display = par ? '' : 'none';
+    $('#sModeHint').textContent = par
+      ? '每個帳號各自執行發文、留言、海巡，速度快；但同一台電腦、同一個網路同時操作多個帳號，較容易被 Threads 判定為同一人'
+      : '所有帳號排隊輪流做，同一時間只操作一個瀏覽器，最穩定也最不容易被偵測。帳號多時動作可能比預定時間晚幾分鐘';
+  };
+  $('#sMode').querySelectorAll('button').forEach(b => b.onclick = () => {
+    $('#sMode').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    modeUi();
+  });
+  modeUi();
   bindLimitWarn($('#sHour'), $('#hourWarn'), 'comment');
   if (p === s.ai_provider) api('GET', '/api/ai/usage').then(u => drawUsage($('#usageCard'), u)).catch(() => { });
   else $('#usageCard').remove();

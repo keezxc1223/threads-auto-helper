@@ -278,7 +278,7 @@ Threads detects bot-like behavior. Built-in safeguards:
 
 - **Randomization** — posting times are random within the window; reply spacing is about `60 ÷ hourly limit` minutes plus jitter.
 - **Human-like input** — real mouse events, character-by-character typing, and a "reading" pause before sending.
-- **One thing at a time** — background jobs run sequentially, driving a single browser at once.
+- **Run mode** — by default jobs run **sequentially**: accounts take turns and only one browser is driven at a time, which is the most stable. In **設定 → 執行與頻率 (Settings → Run & rate)** you can switch to **multiple accounts at once** and choose how many accounts may work simultaneously. It is faster, but driving several accounts from one machine at the same moment makes them easier to link. In either mode a single account only does one thing at a time.
 - **Advice** — run new accounts at a low frequency for a few days, and keep content varied.
 
 ---
@@ -367,7 +367,7 @@ When reporting an issue, include a screenshot and the relevant part of `data/app
 
 ### Scheduler loop (`worker.py`)
 
-A single long-running thread handles one browser at a time, in order:
+In the default sequential mode, one long-running thread handles every account and drives one browser at a time. In parallel mode, each account gets its own thread running the steps below, and at most `max_parallel` accounts work at once. A per-account lock keeps scheduled jobs and manual actions from the web UI from driving the same browser simultaneously.
 
 1. **Auto-post rules** — when `next_at` is reached, ask the AI for a post, queue it in `posts` (`pending` in review mode), and pick the next random time.
 2. **Due posts** — publish posts whose `scheduled_at` has passed → match the post on the profile → store its `url`.
