@@ -174,6 +174,12 @@ class Page:
         self.send("Input.dispatchKeyEvent", {"type": "keyDown", "text": "\r", **base})
         self.send("Input.dispatchKeyEvent", {"type": "keyUp", **base})
 
+    def press_escape(self):
+        base = {"key": "Escape", "code": "Escape", "windowsVirtualKeyCode": 27,
+                "nativeVirtualKeyCode": 27}
+        self.send("Input.dispatchKeyEvent", {"type": "keyDown", **base})
+        self.send("Input.dispatchKeyEvent", {"type": "keyUp", **base})
+
     def type_text(self, text: str):
         """分段輸入，換行用 Enter，模擬人打字的節奏。"""
         lines = text.replace("\r\n", "\n").split("\n")

@@ -19,6 +19,7 @@ import time
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 
+from . import db
 from .cdp import Browser, CDPError, Page
 
 HOME = "https://www.threads.com/"
@@ -99,6 +100,46 @@ JS_DIALOG = r"""[...document.querySelectorAll('div[role="dialog"]')].reverse()
   .find(d => d.querySelector('[contenteditable="true"]'))"""
 
 
+# Threads 的通知視窗（例如「發生了什麼事？未滿 18 歲的用戶無法查看你的留言」）：
+# 沒有輸入框的 dialog，會蓋住整頁讓回覆框打不進字。右上角 X 沒有 aria-label，是帶 mask-image 的 div。
+JS_NOTICE = r"""[...document.querySelectorAll('div[role="dialog"]')]
+  .find(d => !d.querySelector('[contenteditable="true"]'))"""
+
+JS_NOTICE_CLOSE = r"""(() => {
+  const d = %s;
+  if (!d) return null;
+  let root = d;
+  for (let i = 0; i < 4 && root.parentElement; i++) root = root.parentElement;
+  const cands = [...root.querySelectorAll('[aria-label="關閉"],[aria-label="Close"],div')].filter(e => {
+    if (e.getAttribute('aria-label')) return true;
+    const m = e.firstElementChild;
+    return getComputedStyle(e).cursor === 'pointer' && m && !m.firstElementChild
+      && (getComputedStyle(m).maskImage || 'none') !== 'none';
+  });
+  return cands[0] || null;
+})()""" % JS_NOTICE
+
+
+def _dismiss_notices(page, progress=None) -> list[str]:
+    """關掉蓋住頁面的 Threads 通知視窗（先按 Esc，不行再點右上角 X）。回傳被關掉的通知內容。"""
+    seen: list[str] = []
+    for _ in range(3):
+        text = page.eval(f"(() => {{ const d = {JS_NOTICE}; return d ? d.innerText.trim() : null; }})()")
+        if text is None:
+            break
+        summary = " ".join(text.split("\n")[:2])[:80]
+        seen.append(summary)
+        db.log(f"關閉 Threads 通知視窗：{summary}", "warn")
+        if progress:
+            progress(f"關閉 Threads 通知：{summary}")
+        page.press_escape()
+        if page.wait_for(f"!({JS_NOTICE})", timeout=2):
+            continue
+        page.click(JS_NOTICE_CLOSE)
+        page.wait_for(f"!({JS_NOTICE})", timeout=3)
+    return seen
+
+
 def _with_page(account_id: int):
     return Browser(account_id).page()
 
@@ -117,6 +158,7 @@ def search(account_id: int, keyword: str, recent: bool = True, limit: int = 20) 
     try:
         url = "https://www.threads.com/search?" + urllib.parse.urlencode({"q": keyword, "serp_type": "default"})
         page.navigate(url, settle=2)
+        _dismiss_notices(page)
         state = page.eval(JS_LOGIN_STATE)
         if not state.get("logged"):
             raise CDPError("此帳號尚未登入 Threads，請到「帳號」頁按「開啟瀏覽器登入」")
@@ -217,6 +259,7 @@ def reply(account_id: int, post_url: str, text: str, images: list[str] | None = 
     try:
         progress("開啟原貼文")
         page.navigate(post_url, settle=2.5)
+        _dismiss_notices(page, progress)
         if not page.wait_for(JS_REPLY_BOX, timeout=15):
             raise CDPError("找不到回覆框（貼文可能已刪除、限制回覆，或帳號未登入）")
         progress("閱讀貼文中")
@@ -308,6 +351,7 @@ def publish(account_id: int, text: str, images: list[str] | None = None, progres
     try:
         progress("開啟 Threads 首頁")
         page.navigate(HOME, settle=3)
+        _dismiss_notices(page, progress)
         state = page.eval(JS_LOGIN_STATE)
         if not state.get("logged"):
             raise CDPError("此帳號尚未登入 Threads")
