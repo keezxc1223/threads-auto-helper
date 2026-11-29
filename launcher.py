@@ -16,10 +16,29 @@ LOG = os.path.join(DATA, "app.log")
 WAIT = 60  # 秒
 
 
-def missing_packages() -> bool:
-    r = subprocess.run([sys.executable, "-m", "pip", "install", "--dry-run", "-q", "-r", REQ],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
-    return "Would install" in (r.stdout + r.stderr)
+# requirements.txt 套件對應的 import 名稱
+MODULES = ["fastapi", "uvicorn", "websocket", "webview", "anthropic", "openai"]
+
+
+def missing_packages() -> list:
+    """實際 import 一次，回傳缺少的模組（比 pip --dry-run 可靠）。"""
+    code = ("import importlib.util,sys;"
+            f"print(','.join(m for m in {MODULES!r} if importlib.util.find_spec(m) is None))")
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        return list(MODULES)
+    return [m for m in r.stdout.strip().split(",") if m]
+
+
+def install() -> bool:
+    pip = [sys.executable, "-m", "pip"]
+    if subprocess.run(pip + ["--version"], capture_output=True).returncode != 0:
+        print("找不到 pip，嘗試安裝 pip…")
+        subprocess.run([sys.executable, "-m", "ensurepip", "--upgrade"])
+    r = subprocess.run(pip + ["install", "-r", REQ, "--disable-pip-version-check",
+                              "--progress-bar", "on"])
+    return r.returncode == 0
 
 
 def read_since(offset: int, n: int = 40) -> str:
@@ -43,12 +62,15 @@ def fail(msg: str):
 def main():
     print("脆自動助手 啟動中…")
     print(f"Python {sys.version.split()[0]}  {sys.executable}")
-    if missing_packages():
-        print("第一次執行，安裝必要套件（約 1～2 分鐘）…")
-        r = subprocess.run([sys.executable, "-m", "pip", "install", "-r", REQ,
-                            "--disable-pip-version-check", "--progress-bar", "on"])
-        if r.returncode != 0:
+    missing = missing_packages()
+    if missing:
+        print(f"缺少套件：{', '.join(missing)}，開始安裝（約 1～2 分鐘）…")
+        if not install():
             fail("套件安裝失敗。")
+            return
+        missing = missing_packages()
+        if missing:
+            fail(f"安裝後仍然找不到：{', '.join(missing)}。")
             return
         print("套件安裝完成")
     else:
