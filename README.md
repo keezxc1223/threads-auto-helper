@@ -225,7 +225,7 @@ Opens on **Sent** by default.
 
 ### 1. Install and launch
 
-**One-click (recommended)** — double-click `啟動.bat`. The launcher installs missing packages and runs the app with `pythonw`, so no console window stays open.
+**One-click (recommended)** — double-click `啟動.bat`. The launcher installs missing packages and runs the app with `pythonw`. The console window closes once the desktop window is up; if the app fails to start, it stays open and shows the error so you can screenshot it.
 
 **Manual**:
 
@@ -288,6 +288,7 @@ Threads detects bot-like behavior. Built-in safeguards:
 | Symptom | Likely cause and fix |
 | --- | --- |
 | `啟動.bat` flashes and closes | Python isn't installed or isn't on PATH. Reinstall with **Add Python to PATH** ticked |
+| Console shows "主程式意外結束" (app exited unexpectedly) | Screenshot the error shown and report it; the full log is in `data/app.log` |
 | "Chrome or Edge not found" | Install Google Chrome |
 | Account keeps showing "not logged in" | Log in inside the window opened by **Open browser to log in**, not your normal Chrome, then press **Check login** |
 | "Couldn't find the New thread button" | The page hadn't finished loading, or Threads changed its UI. Check `data/app.log` and the selectors in `app/threads_bot.py` |
