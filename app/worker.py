@@ -158,18 +158,22 @@ def plan_next(rule: dict) -> str:
         span = max(60, (e - s).total_seconds() / max(1, int(rule["per_day"])))
         return _fmt(s + timedelta(seconds=random.uniform(0, span)))
     base = max(now, start)
-    # 間隔至少是「完整時段平均間隔」的一半，避免很晚才開啟時把當天篇數擠在一起
     full_gap = (end - start).total_seconds() / max(1, int(rule["per_day"]))
-    slot = max((end - base).total_seconds() / remaining, full_gap * 0.5)
-    last = db.one("SELECT MAX(posted_at) t FROM posts WHERE account_id=? AND source='auto' AND status='sent'",
+    # 間隔盡量拉開到「完整時段平均間隔」的一半，但剩餘時間不夠時就縮短（最少 20 分鐘），
+    # 不然很晚才開啟／改設定／程式關過一陣子時，會把今天還沒發的篇數直接丟到明天
+    min_gap = max(20 * 60, min(full_gap * 0.5, (end - base).total_seconds() / remaining))
+    # 上一篇：已發出的，或剛寫好還在排隊的（剛排入的那篇還沒有 posted_at，也要算進去）
+    last = db.one("""SELECT MAX(CASE WHEN status='sent' THEN posted_at ELSE created_at END) t FROM posts
+                     WHERE account_id=? AND source='auto' AND status IN ('sent','pending','scheduled','sending')""",
                   (rule["account_id"],))
     if last and last["t"]:
-        base = max(base, datetime.strptime(last["t"], "%Y-%m-%d %H:%M:%S") + timedelta(seconds=full_gap * 0.5))
-    nxt = base + timedelta(seconds=random.uniform(0.15, 0.85) * slot)
-    if nxt > end:  # 今天塞不下了 → 明天
+        base = max(base, datetime.strptime(last["t"][:19], "%Y-%m-%d %H:%M:%S") + timedelta(seconds=min_gap))
+    if base >= end:  # 今天真的塞不下了 → 明天
         s, e = _window(rule, now + timedelta(days=1))
         return _fmt(s + timedelta(seconds=random.uniform(0, full_gap)))
-    return _fmt(nxt)
+    slot = (end - base).total_seconds() / remaining
+    nxt = base + timedelta(seconds=random.uniform(0.15, 0.85) * slot)
+    return _fmt(min(nxt, end - timedelta(minutes=1)))
 
 
 def do_autopost(aid_filter=None) -> bool:
