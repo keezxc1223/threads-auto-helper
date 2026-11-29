@@ -148,7 +148,7 @@ def del_account(aid: int):
 @app.post("/api/accounts/{aid}/open")
 def open_browser(aid: int):
     try:
-        Browser(aid).launch("https://www.threads.com/login")
+        Browser(aid).launch("https://www.threads.com/login", background=False)
     except Exception as e:
         _err(e)
     return {"ok": True}

@@ -218,7 +218,36 @@ class Browser:
         except Exception:
             return False
 
-    def launch(self, url: str = "https://www.threads.com/"):
+    def _minimize(self):
+        """用 CDP 把視窗縮到工作列，不搶走使用者目前的視窗。"""
+        try:
+            tabs = _http_json(f"http://127.0.0.1:{self.port}/json/list")
+            tab = next(t for t in tabs if t.get("type") == "page")
+            info = _http_json(f"http://127.0.0.1:{self.port}/json/version")
+            ws = websocket.create_connection(info["webSocketDebuggerUrl"], timeout=5, suppress_origin=True)
+            try:
+                ws.send(json.dumps({"id": 1, "method": "Browser.getWindowForTarget",
+                                    "params": {"targetId": tab["id"]}}))
+                wid = None
+                for _ in range(20):
+                    msg = json.loads(ws.recv())
+                    if msg.get("id") == 1:
+                        wid = (msg.get("result") or {}).get("windowId")
+                        break
+                if wid is not None:
+                    ws.send(json.dumps({"id": 2, "method": "Browser.setWindowBounds",
+                                        "params": {"windowId": wid, "bounds": {"windowState": "minimized"}}}))
+                    for _ in range(20):
+                        if json.loads(ws.recv()).get("id") == 2:
+                            break
+            finally:
+                ws.close()
+        except Exception:
+            pass
+
+    def launch(self, url: str = "https://www.threads.com/", background: bool = True):
+        """background=True：背景執行用，開好就縮到工作列、不跳到最上層；
+        登入時傳 False，視窗正常顯示在前面讓使用者操作。"""
         if self.running():
             return
         args = [
@@ -237,10 +266,17 @@ class Browser:
             url,
         ]
         flags = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW（主控台視窗）
-        subprocess.Popen(args, creationflags=flags)
+        si = None
+        if os.name == "nt" and background:
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            si.wShowWindow = 7  # SW_SHOWMINNOACTIVE：縮小顯示且不取得焦點
+        subprocess.Popen(args, creationflags=flags, startupinfo=si)
         deadline = time.time() + 20
         while time.time() < deadline:
             if self.running():
+                if background:
+                    self._minimize()
                 time.sleep(1.5)
                 return
             time.sleep(0.5)
@@ -254,10 +290,7 @@ class Browser:
             t = _http_json(f"http://127.0.0.1:{self.port}/json/new?about:blank", method="PUT")
             pages = [t]
         tab = pages[0]
-        try:
-            _http_json(f"http://127.0.0.1:{self.port}/json/activate/{tab['id']}")
-        except Exception:
-            pass
+        # 不呼叫 /json/activate：那會把 Chrome 視窗拉到最上層搶走焦點
         return Page(tab["webSocketDebuggerUrl"])
 
     def close(self):
