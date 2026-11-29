@@ -1074,9 +1074,9 @@ function taskModal(t) {
     <div class="field"><label>關鍵字</label><textarea class="textarea" id="tKw" rows="3" placeholder="用逗號或換行分隔，例如：洗車, 汽車美容, 鍍膜推薦">${esc(t.keywords)}</textarea></div>
     <div class="field"><label>留言策略</label>${presetChips(PATROL_PRESETS, '依關鍵字生成')}<textarea class="textarea" id="tPersona" rows="7" placeholder="例如：以洗車師傅的角度給實用建議，語氣親切，不主動推銷，不留連結">${esc(t.persona)}</textarea>
       <span class="hint">點範本直接套用，或按「依關鍵字生成」讓 AI 依關鍵字寫一份；跟主題無關或爭議性的貼文會自動略過</span></div>
-    <div class="field"><label>留言篇幅</label><div class="seg" id="tLen">${[['短', '短（20 字內）'], ['中', '中（40 字內）'], ['長', '長（60～120 字）']].map(([v, l]) =>
+    <div class="field"><label>留言篇幅</label><div class="seg" id="tLen">${[['短', '短（20 字內）'], ['中', '中（40 字內）'], ['長', '長（60～120 字）'], ['依內容', '依貼文內容'], ['隨機', '隨機']].map(([v, l]) =>
       `<button data-v="${v}" class="${(t.length || '中') === v ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <span class="hint">短的像隨手回應；長的會分享經驗或看法，比較像真心參與討論</span></div>
+      <span class="hint">短的像隨手回應；長的會分享經驗或看法。「依貼文內容」讓 AI 看貼文決定長短（提問、求推薦會回長一點）；「隨機」每則從短中長隨機挑</span></div>
     <div class="grid g3">
       <div class="field"><label>每幾分鐘執行</label><input class="input" type="number" min="10" id="tInt" value="${t.interval_min}"></div>
       <div class="field"><label>每輪最多留言</label><input class="input" type="number" min="1" max="30" id="tMax" value="${t.max_per_run}"></div>

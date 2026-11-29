@@ -176,7 +176,7 @@ Each task has:
 | Keywords | Several allowed, searched in order |
 | Sort | Latest or most relevant |
 | Reply strategy | Tone and stance for replies; 10 built-in presets (genuine discussion, expert advice, empathy, follow-up question…), each spelling out angle, tone and don'ts; **Generate from keywords** has the AI write one tailored to your keywords; long strategies are collapsed on the task card |
-| Reply length | **Short** (1 sentence, ~20 chars), **medium** (1–2 sentences, ~40 chars), **long** (2–4 sentences, 60–120 chars, shares experience or opinion) |
+| Reply length | **Short** (1 sentence, ~20 chars), **medium** (1–2 sentences, ~40 chars), **long** (2–4 sentences, 60–120 chars, shares experience or opinion), **by post** (AI picks the length to fit each post — longer for questions and recommendation requests), or **random** (short/medium/long picked per reply) |
 | Minimum likes | Posts below the threshold are skipped |
 | Interval | Minutes between runs |
 | Max per run | Maximum replies per run |
@@ -407,7 +407,7 @@ Selectors were verified on 2026-11-27 and are documented at the top of `threads_
 | `accounts` | Accounts | `name`, `username`, `logged_in`, `checked_at` |
 | `posts` | Posts | `text`, `images`, `scheduled_at`, `status` (`pending` / `scheduled` / `sending` / `sent` / `failed`), `source` (`manual` / `auto`), `tag`, `posted_at`, `url` |
 | `autopost` | Auto-post rule (one per account) | `topics`, `tags`, `persona`, `per_day`, `start_hour`, `end_hour`, `length`, `review`, `next_at` |
-| `tasks` | Patrol tasks | `keywords`, `recent`, `length` (`短` / `中` / `長`), `mode` (`auto` / `review`), `interval_min`, `max_per_run`, `min_likes`, `last_run` |
+| `tasks` | Patrol tasks | `keywords`, `recent`, `length` (`短` / `中` / `長` / `依內容` / `隨機`), `mode` (`auto` / `review`), `interval_min`, `max_per_run`, `min_likes`, `last_run` |
 | `comments` | Replies | `post_url`, `author`, `post_text`, `draft`, `status` (`pending` / `approved` / `sending` / `sent` / `failed` / `skipped` / `rejected`), `sent_at` |
 | `seen` | Patrolled posts | `(account_id, post_url)` |
 | `ai_usage` | One row per AI call | `ts`, `provider`, `model`, `input_tokens`, `output_tokens`, `cost_usd`, `ok` |

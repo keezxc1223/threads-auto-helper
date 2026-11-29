@@ -173,7 +173,7 @@
 | 關鍵字 | 可多個，依序搜尋 |
 | 搜尋排序 | 「最近」或「最相關」 |
 | 留言策略 | AI 寫留言時的語氣與立場；內建 10 種範本（真誠參與討論、專業建議、同理共鳴、延伸提問…），每種都寫好角度、語氣、寫法與禁忌，點一下帶入後可再修改；也可以按「依關鍵字生成」讓 AI 依關鍵字寫一份專屬策略；任務卡片上的策略預設收合 |
-| 留言篇幅 | **短**（1 句、20 字內）、**中**（1～2 句、40 字內）、**長**（2～4 句、60～120 字，會分享經驗或看法） |
+| 留言篇幅 | **短**（1 句、20 字內）、**中**（1～2 句、40 字內）、**長**（2～4 句、60～120 字，會分享經驗或看法）、**依貼文內容**（AI 看貼文決定長短，提問、求推薦會回長一點）、**隨機**（每則從短中長隨機挑） |
 | 最低讚數 | 低於門檻的貼文略過 |
 | 執行間隔 | 幾分鐘跑一次 |
 | 每次最多 | 每次執行最多留幾則 |
@@ -404,7 +404,7 @@ Threads 會偵測機器人行為。程式內建以下保護：
 | `accounts` | 帳號 | `name`、`username`、`logged_in`、`checked_at` |
 | `posts` | 貼文 | `text`、`images`、`scheduled_at`、`status`（`pending` / `scheduled` / `sending` / `sent` / `failed`）、`source`（`manual` / `auto`）、`tag`、`posted_at`、`url` |
 | `autopost` | 自動發文規則（每帳號一筆） | `topics`、`tags`、`persona`、`per_day`、`start_hour`、`end_hour`、`length`、`review`、`next_at` |
-| `tasks` | 海巡任務 | `keywords`、`recent`、`length`（`短` / `中` / `長`）、`mode`（`auto` / `review`）、`interval_min`、`max_per_run`、`min_likes`、`last_run` |
+| `tasks` | 海巡任務 | `keywords`、`recent`、`length`（`短` / `中` / `長` / `依內容` / `隨機`）、`mode`（`auto` / `review`）、`interval_min`、`max_per_run`、`min_likes`、`last_run` |
 | `comments` | 留言 | `post_url`、`author`、`post_text`、`draft`、`status`（`pending` / `approved` / `sending` / `sent` / `failed` / `skipped` / `rejected`）、`sent_at` |
 | `seen` | 海巡看過的貼文 | `(account_id, post_url)` |
 | `ai_usage` | 每次 AI 呼叫一筆 | `ts`、`provider`、`model`、`input_tokens`、`output_tokens`、`cost_usd`、`ok` |

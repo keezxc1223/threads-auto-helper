@@ -8,6 +8,7 @@
 import difflib
 import json
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -625,7 +626,17 @@ COMMENT_LENGTH = {
     "短": ("1 句、20 字以內，簡短有感", 80),
     "中": ("1～2 句、40 字以內", 200),
     "長": ("2～4 句、60～120 字，可以分享具體經驗、做法或看法", 300),
+    "依內容": ("篇幅依這篇貼文決定：閒聊、心情、搞笑的貼文回 1 句、20 字內就好；"
+             "一般討論回 1～2 句、40 字內；提問、求推薦、求建議或分享長經驗的貼文，"
+             "回 2～4 句、60～120 字，給具體經驗或做法。長短要自然，不要每則都一樣長", 300),
 }
+
+
+def resolve_comment_length(length: str) -> str:
+    """「隨機」每則留言從短／中／長抽一個；其他原樣回傳。"""
+    if length == "隨機":
+        return random.choice(["短", "中", "長"])
+    return length if length in COMMENT_LENGTH else "中"
 
 
 def _comment_once(post_text: str, author: str, persona: str, keyword: str, avoid: list[str], strict: bool,
@@ -681,6 +692,7 @@ def draft_comment(post_text: str, author: str, persona: str, keyword: str,
     """回傳留言文字；判斷不適合留言、或重寫後仍和舊留言太像時回傳 None。"""
     avoid = avoid or []
     similar = False
+    length = resolve_comment_length(length)
     for _ in range(4):
         out = _comment_once(post_text, author, persona, keyword, avoid, strict=similar, length=length)
         if out is None:
