@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import uuid
 from datetime import datetime
 
@@ -128,7 +129,45 @@ def _run(args: list[str], stdin: str, timeout: int = 240) -> subprocess.Complete
         raise AIError("AI 回應逾時")
 
 
+# 只有出現這些明確字句才算「沒登入」；不能只找 login/auth，否則 author、oauth 之類的字也會誤判
+AUTH_HINTS = ("not logged in", "please run /login", "run `claude auth login`", "claude auth login",
+              "invalid api key", "authentication_error", "authentication failed", "oauth token has expired",
+              "oauth token expired", "token has been revoked", "invalid bearer token", "401",
+              "codex login", "not signed in", "please sign in", "unauthorized")
+
+
+def _looks_like_auth(err: str) -> bool:
+    e = (err or "").lower()
+    return any(h in e for h in AUTH_HINTS)
+
+
+def _claude_logged_in() -> bool | None:
+    """問 Claude Code 目前是否已登入；問不到回傳 None。"""
+    try:
+        return bool(cli_status()["claude_cli"]["logged_in"])
+    except Exception:
+        return None
+
+
 def _ask_claude_cli(system: str, prompt: str) -> str:
+    try:
+        return _ask_claude_cli_once(system, prompt)
+    except AIError as e:
+        if not getattr(e, "auth", False):
+            raise
+        # 多帳號同時呼叫時，登入憑證更新的瞬間偶爾會拿到暫時性的 401；確認其實有登入就等一下重試
+        if _claude_logged_in() is False:
+            raise AIError("Claude 尚未登入，請到「設定」按「登入 Claude」")
+        time.sleep(random.uniform(3, 8))
+        try:
+            return _ask_claude_cli_once(system, prompt)
+        except AIError as e2:
+            if getattr(e2, "auth", False):
+                raise AIError(f"Claude 驗證暫時失敗（設定頁顯示已登入，可稍後再試）：{e2.detail[:160]}")
+            raise
+
+
+def _ask_claude_cli_once(system: str, prompt: str) -> str:
     exe = _cli("claude")
     if not exe:
         raise AIError("找不到 Claude Code，請先安裝（npm i -g @anthropic-ai/claude-code）")
@@ -175,9 +214,14 @@ def _ask_claude_cli(system: str, prompt: str) -> str:
                 (u.get("input_tokens") or 0) + (u.get("cache_creation_input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0),
                 u.get("output_tokens") or 0, data.get("total_cost_usd") or 0, not failed, windows, "Claude Code")
     if r.returncode != 0 or failed or not out:
-        err = (r.stderr.decode("utf-8", "replace") or out or raw).strip()
-        if "login" in err.lower() or "auth" in err.lower():
-            raise AIError("Claude 尚未登入，請到「設定」按「登入 Claude」")
+        # 只看真正的錯誤訊息（stderr 或 result 事件），不拿整串 stream-json 原始輸出去比對
+        err = (r.stderr.decode("utf-8", "replace").strip() + " " + out).strip()
+        if not err:
+            err = f"沒有回應（結束代碼 {r.returncode}）"
+        if _looks_like_auth(err):
+            e = AIError("Claude 尚未登入，請到「設定」按「登入 Claude」")
+            e.auth, e.detail = True, err
+            raise e
         raise AIError(f"Claude Code 錯誤：{err[:200]}")
     return out
 
@@ -218,7 +262,7 @@ def _ask_codex_cli(system: str, prompt: str) -> str:
             r.returncode == 0 and bool(out))
     if r.returncode != 0 or not out:
         err = (r.stderr.decode("utf-8", "replace").strip() + " " + ev_err).strip()
-        if "login" in err.lower() or "auth" in err.lower():
+        if _looks_like_auth(err):
             raise AIError("ChatGPT 尚未登入，請到「設定」按「登入 ChatGPT」")
         raise AIError(f"Codex 錯誤：{err[-200:]}")
     return out
