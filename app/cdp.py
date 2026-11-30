@@ -28,6 +28,58 @@ class CDPError(Exception):
     pass
 
 
+# 背景執行時視窗擺放的位置（螢幕外；不用 -32000，那是 Windows 縮小視窗的座標）
+OFFSCREEN = (-20000, -20000)
+
+
+def _chrome_windows(pid: int, iconic_only: bool = False) -> list:
+    """該 Chrome 行程看得到的頂層視窗 hwnd（僅 Windows）。"""
+    if os.name != "nt":
+        return []
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and user32.IsWindowVisible(hwnd) and (user32.IsIconic(hwnd) or not iconic_only):
+            found.append(hwnd)
+        return True
+
+    user32.EnumWindows(each, 0)
+    return found
+
+
+def _restore_offscreen_win32(pid: int) -> bool:
+    """把該 Chrome 行程縮小中的視窗還原到螢幕外，且不取得焦點（CDP 還原會搶走使用者的鍵盤焦點）。"""
+    found = _chrome_windows(pid, iconic_only=True)
+    if not found:
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    class WINDOWPLACEMENT(ctypes.Structure):
+        _fields_ = [("length", wintypes.UINT), ("flags", wintypes.UINT), ("showCmd", wintypes.UINT),
+                    ("ptMinPosition", wintypes.POINT), ("ptMaxPosition", wintypes.POINT),
+                    ("rcNormalPosition", wintypes.RECT)]
+
+    user32 = ctypes.windll.user32
+    for hwnd in found:
+        wp = WINDOWPLACEMENT()
+        wp.length = ctypes.sizeof(WINDOWPLACEMENT)
+        if not user32.GetWindowPlacement(hwnd, ctypes.byref(wp)):
+            continue
+        r = wp.rcNormalPosition
+        w, h = r.right - r.left, r.bottom - r.top
+        wp.rcNormalPosition = wintypes.RECT(OFFSCREEN[0], OFFSCREEN[1], OFFSCREEN[0] + w, OFFSCREEN[1] + h)
+        wp.showCmd = 4  # SW_SHOWNOACTIVATE
+        user32.SetWindowPlacement(hwnd, ctypes.byref(wp))
+    return True
+
+
 def find_chrome() -> str:
     for p in CHROME_CANDIDATES:
         if os.path.exists(p):
@@ -234,37 +286,77 @@ class Browser:
         except Exception:
             return False
 
-    def _minimize(self):
-        """用 CDP 把視窗縮到工作列，不搶走使用者目前的視窗。"""
+    def _with_window(self, fn):
+        """連到瀏覽器層級的 CDP，找出第一個分頁所在的視窗，呼叫 fn(call, window_id)。"""
+        tabs = _http_json(f"http://127.0.0.1:{self.port}/json/list")
+        tab = next(t for t in tabs if t.get("type") == "page" and not t.get("url", "").startswith("devtools"))
+        info = _http_json(f"http://127.0.0.1:{self.port}/json/version")
+        ws = websocket.create_connection(info["webSocketDebuggerUrl"], timeout=5, suppress_origin=True)
+        ids = iter(range(1, 1000))
+
+        def call(method, params=None):
+            mid = next(ids)
+            ws.send(json.dumps({"id": mid, "method": method, "params": params or {}}))
+            for _ in range(100):
+                msg = json.loads(ws.recv())
+                if msg.get("id") == mid:
+                    if "error" in msg:
+                        raise CDPError(f"{method}: {msg['error'].get('message')}")
+                    return msg.get("result", {})
+            raise CDPError(f"{method} 沒有回應")
+
         try:
-            tabs = _http_json(f"http://127.0.0.1:{self.port}/json/list")
-            tab = next(t for t in tabs if t.get("type") == "page")
-            info = _http_json(f"http://127.0.0.1:{self.port}/json/version")
-            ws = websocket.create_connection(info["webSocketDebuggerUrl"], timeout=5, suppress_origin=True)
-            try:
-                ws.send(json.dumps({"id": 1, "method": "Browser.getWindowForTarget",
-                                    "params": {"targetId": tab["id"]}}))
-                wid = None
-                for _ in range(20):
-                    msg = json.loads(ws.recv())
-                    if msg.get("id") == 1:
-                        wid = (msg.get("result") or {}).get("windowId")
-                        break
-                if wid is not None:
-                    ws.send(json.dumps({"id": 2, "method": "Browser.setWindowBounds",
-                                        "params": {"windowId": wid, "bounds": {"windowState": "minimized"}}}))
-                    for _ in range(20):
-                        if json.loads(ws.recv()).get("id") == 2:
-                            break
-            finally:
-                ws.close()
+            wid = call("Browser.getWindowForTarget", {"targetId": tab["id"]})["windowId"]
+            return fn(call, wid, tab)
+        finally:
+            ws.close()
+
+    @staticmethod
+    def _pid(call) -> int:
+        """Chrome 主行程的 PID。"""
+        return next((p["id"] for p in call("SystemInfo.getProcessInfo").get("processInfo", [])
+                     if p.get("type") == "browser"), 0)
+
+    def keep_offscreen(self):
+        """背景執行前呼叫：視窗若被縮到工作列，就不搶焦點地還原並移到螢幕外。
+        縮小時 Chrome 會把頁面當成「隱藏」，動畫不跑，撰寫視窗、送出鈕都出不來；
+        放在螢幕外的一般視窗則照常繪製。使用者自己把視窗拉回螢幕上看時不動它。"""
+        def fn(call, wid, _tab):
+            if call("Browser.getWindowBounds", {"windowId": wid})["bounds"].get("windowState") != "minimized":
+                return
+            if not _restore_offscreen_win32(self._pid(call)):
+                call("Browser.setWindowBounds", {"windowId": wid, "bounds": {"windowState": "normal"}})
+            call("Browser.setWindowBounds", {"windowId": wid, "bounds": {"left": OFFSCREEN[0], "top": OFFSCREEN[1]}})
+        try:
+            self._with_window(fn)
+        except Exception:
+            pass
+
+    def show(self):
+        """把背景執行中（螢幕外或縮小）的視窗拉回螢幕上並帶到最前面，讓使用者看或操作。"""
+        def fn(call, wid, tab):
+            st = call("Browser.getWindowBounds", {"windowId": wid})["bounds"].get("windowState")
+            if st == "minimized":
+                call("Browser.setWindowBounds", {"windowId": wid, "bounds": {"windowState": "normal"}})
+                st = "normal"
+            if st == "normal":
+                call("Browser.setWindowBounds", {"windowId": wid, "bounds": {"left": 80, "top": 60}})
+            _http_json(f"http://127.0.0.1:{self.port}/json/activate/{tab['id']}")
+            if os.name == "nt":  # 使用者剛在本程式按了按鈕，本程式有權把別的視窗帶到最前面
+                import ctypes
+                for hwnd in _chrome_windows(self._pid(call)):
+                    ctypes.windll.user32.SetForegroundWindow(hwnd)
+        try:
+            self._with_window(fn)
         except Exception:
             pass
 
     def launch(self, url: str = "https://www.threads.com/", background: bool = True):
-        """background=True：背景執行用，開好就縮到工作列、不跳到最上層；
-        登入時傳 False，視窗正常顯示在前面讓使用者操作。"""
+        """background=True：背景執行用，視窗開在螢幕外、不取得焦點（不能縮到工作列，見 keep_offscreen）；
+        登入時傳 False，視窗正常顯示在前面讓使用者操作，已開著的話就拉回螢幕上。"""
         if self.running():
+            if not background:
+                self.show()
             return
         args = [
             find_chrome(),
@@ -275,31 +367,36 @@ class Browser:
             "--no-default-browser-check",
             "--lang=zh-TW",
             "--window-size=1200,900",
-            # 縮小或被其他視窗蓋住時也照常執行，不被 Chrome 降速
+            # 被其他視窗蓋住或在螢幕外時也照常執行，不被 Chrome 降速
             "--disable-background-timer-throttling",
             "--disable-renderer-backgrounding",
             "--disable-backgrounding-occluded-windows",
-            url,
         ]
+        if background:
+            args.append(f"--window-position={OFFSCREEN[0]},{OFFSCREEN[1]}")
+        args.append(url)
         flags = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW（主控台視窗）
         si = None
         if os.name == "nt" and background:
             si = subprocess.STARTUPINFO()
             si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-            si.wShowWindow = 7  # SW_SHOWMINNOACTIVE：縮小顯示且不取得焦點
+            # SW_SHOWMINNOACTIVE：先縮小開啟才不會搶焦點（SW_SHOWNOACTIVATE 對 Chrome 無效），
+            # 開好後再由 keep_offscreen 不取得焦點地還原到螢幕外
+            si.wShowWindow = 7
         subprocess.Popen(args, creationflags=flags, startupinfo=si)
         deadline = time.time() + 20
         while time.time() < deadline:
             if self.running():
-                if background:
-                    self._minimize()
                 time.sleep(1.5)
+                if background:
+                    self.keep_offscreen()
                 return
             time.sleep(0.5)
         raise CDPError("Chrome 啟動逾時")
 
     def page(self) -> Page:
         self.launch()
+        self.keep_offscreen()
         tabs = _http_json(f"http://127.0.0.1:{self.port}/json/list")
         pages = [t for t in tabs if t.get("type") == "page" and not t.get("url", "").startswith("devtools")]
         if not pages:
