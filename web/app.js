@@ -781,6 +781,17 @@ R.autopost = async () => {
       { kind: 'post', source: () => root.querySelector('[name=topics]').value, need: '請先填寫發文主題' });
     bindLimitWarn(root.querySelector('[name=per_day]'), root.querySelector('[data-warn]'), 'post');
     const getImgs = imagePicker(root.querySelector('[data-imgs]'), parseImgs(r.images));
+    const sw = root.querySelector('[name=enabled]');
+    sw.onchange = async () => {
+      const on = sw.checked;
+      try {
+        await api('PATCH', `/api/autopost/${r.account_id}`, { enabled: on ? 1 : 0 });
+        toast(on ? '已開啟自動發文' : '已關閉自動發文');
+        root.querySelector('.card-h .faint').textContent = on ? '正在安排下一篇時間' : '未開啟';
+        root.querySelector('.card-h .pill').classList.toggle('ok', on);
+        refreshState();
+      } catch (e) { sw.checked = !on; toast(e.message, true); }
+    };
     root.querySelector('[data-save]').onclick = e => busy(e.currentTarget, async () => {
       const v = n => root.querySelector(`[name=${n}]`);
       await api('PUT', `/api/autopost/${r.account_id}`, {

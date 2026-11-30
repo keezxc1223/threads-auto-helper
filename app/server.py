@@ -347,6 +347,16 @@ def save_autopost(aid: int, data: dict = Body(...)):
     return {"ok": True}
 
 
+@app.patch("/api/autopost/{aid}")
+def toggle_autopost(aid: int, data: dict = Body(...)):
+    """只切換開關，立即生效，不動其他設定。"""
+    on = 1 if data.get("enabled") else 0
+    db.run("""INSERT INTO autopost(account_id, enabled, next_at) VALUES(?,?,'')
+              ON CONFLICT(account_id) DO UPDATE SET enabled=excluded.enabled, next_at=''""", (aid, on))
+    worker.wake.set()
+    return {"ok": True}
+
+
 # ---------- 海巡 ----------
 @app.get("/api/tasks")
 def tasks():
