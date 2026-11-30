@@ -84,6 +84,7 @@ JS_EXTRACT_POSTS = r"""(() => {
 JS_REPLY_BOX = r"""[...document.querySelectorAll('[contenteditable="true"][role="textbox"]')]
   .find(e => (e.getAttribute('aria-placeholder') || '').startsWith('回覆'))"""
 
+# 只在回覆框自己的區塊（含「展開撰寫工具」的那層）裡找，避免往上找到貼文本身的「回覆」數按鈕
 JS_REPLY_SUBMIT = r"""(() => {
   const ed = %s;
   if (!ed) return null;
@@ -91,9 +92,9 @@ JS_REPLY_SUBMIT = r"""(() => {
   for (let i = 0; i < 8 && p; i++) {
     p = p.parentElement;
     if (!p) break;
-    const b = [...p.querySelectorAll('[role="button"],button')]
-      .find(x => [...x.querySelectorAll('svg title')].some(t => t.textContent.trim() === '回覆'));
-    if (b) return b;
+    if (!p.querySelector('[aria-label="展開撰寫工具"]')) continue;
+    return [...p.querySelectorAll('[role="button"],button')]
+      .find(x => [...x.querySelectorAll('svg title')].some(t => t.textContent.trim() === '回覆')) || null;
   }
   return null;
 })()""" % JS_REPLY_BOX
@@ -252,7 +253,7 @@ def _fill_dialog_and_submit(page, text: str, images: list[str] | None, progress=
         time.sleep(3 + 2 * len(images))
     time.sleep(random.uniform(1, 2))
     submit = f"""[...({JS_DIALOG}).querySelectorAll('[role="button"],button')].find(b => b.innerText.trim() === '發佈')"""
-    if not page.click(submit):
+    if not page.click(submit, wait=5, js_fallback=True):
         raise CDPError("找不到「發佈」按鈕")
     progress("已按下發佈，等待 Threads 完成")
     if not page.wait_for(f"!({JS_DIALOG})", timeout=120):
@@ -299,7 +300,7 @@ def reply(account_id: int, post_url: str, text: str, images: list[str] | None = 
         typed = page.eval(f"(({JS_REPLY_BOX}) || {{innerText:''}}).innerText.trim().length")
         if not typed:
             raise CDPError("文字沒有輸入成功（回覆框不見或被清空，可能頁面重新整理了），可到留言紀錄重送")
-        if not page.click(JS_REPLY_SUBMIT):
+        if not page.click(JS_REPLY_SUBMIT, wait=5, js_fallback=True):
             raise CDPError("找不到回覆送出鈕")
         progress("已送出，確認結果")
         ok = page.wait_for(f"(({JS_REPLY_BOX}) || {{innerText:''}}).innerText.trim().length === 0", timeout=20)

@@ -159,10 +159,26 @@ class Page:
         self.send("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": x, "y": y,
                                                "button": "left", "clickCount": 1})
 
-    def click(self, js_element: str) -> bool:
+    def click(self, js_element: str, wait: float = 3, js_fallback: bool = False) -> bool:
+        """真實滑鼠點擊元素中心。元素存在但大小為 0 時（視窗縮小、頁面隱藏時動畫不會跑，
+        剛出現的按鈕可能一直是 0×0）最多等 wait 秒；js_fallback=True 時仍是 0 就改在頁面內觸發點擊。"""
         r = self.rect_of(js_element)
-        if not r or r["w"] == 0:
+        deadline = time.time() + wait
+        while r and r["w"] == 0 and time.time() < deadline:
+            time.sleep(0.5)
+            r = self.rect_of(js_element)
+        if not r:
             return False
+        if r["w"] == 0:
+            return js_fallback and bool(self.eval(f"""(() => {{
+                const el = {js_element};
+                if (!el) return false;
+                const o = {{bubbles: true, cancelable: true, view: window, button: 0}};
+                for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup'])
+                    el.dispatchEvent(new (t.startsWith('pointer') ? PointerEvent : MouseEvent)(t, o));
+                el.click();
+                return true;
+            }})()"""))
         time.sleep(0.3)
         r = self.rect_of(js_element) or r
         self.click_at(r["x"], r["y"])
