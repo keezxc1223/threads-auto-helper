@@ -216,13 +216,15 @@ R.home = async () => {
   const steps = [
     [settings.ai_tested === '1', '設定 AI 寫手', 'Claude 或 ChatGPT，可用訂閱登入', 'settings'],
     [S.accounts.some(a => a.logged_in), '新增帳號並登入 Threads', '在專屬瀏覽器登入一次即可', 'accounts'],
-    [autopost.some(a => a.enabled), '開啟自動發文', '填主題、每天篇數、發文時段', 'autopost'],
-    [tasks.some(t => t.enabled), '建立海巡任務', '設定關鍵字，自動找文留言', 'patrol'],
+    [autopost.some(a => a.enabled || (a.topics || '').trim()), '設定自動發文', '填主題、每天篇數、發文時段（設好後可隨時關閉）', 'autopost'],
+    [tasks.length > 0, '建立海巡任務', '設定關鍵字，自動找文留言', 'patrol'],
   ];
   const done = steps.filter(s => s[0]).length;
+  const showGuide = done < 4 && localStorage.getItem('hideGuide') !== '1';
   $('#view').innerHTML = `
-  ${done < 4 ? `<div class="card" style="margin-bottom:14px">
-    <div class="card-h"><h3>${I.layers}開始使用</h3><span class="faint num">${done} / 4 完成</span></div>
+  ${showGuide ? `<div class="card" style="margin-bottom:14px">
+    <div class="card-h"><h3>${I.layers}開始使用</h3><div class="row"><span class="faint num">${done} / 4 完成</span>
+      <button class="btn sm" onclick="localStorage.setItem('hideGuide','1');this.closest('.card').remove()" title="不需要的步驟可以略過">${I.x}不再顯示</button></div></div>
     <div class="progress"><i style="width:${done * 25}%"></i></div>
     <div class="grid g4">${steps.map((s, i) => `
       <div class="step ${s[0] ? 'done' : ''}">
