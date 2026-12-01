@@ -240,12 +240,12 @@ The server binds to a free port on `127.0.0.1` and opens a pywebview desktop win
 
 | Option | Billing | Needs |
 | --- | --- | --- |
-| **Claude subscription** (default) | Uses your Claude Pro / Max quota, no extra cost | [Claude Code](https://claude.com/claude-code) CLI installed locally |
-| **ChatGPT subscription** | Uses your ChatGPT Plus / Pro quota, no extra cost | Codex CLI installed locally |
+| **Claude subscription** (default) | Uses your Claude Pro / Max quota, no extra cost | Claude subscription; [Claude Code](https://claude.com/claude-code) CLI is installed for you |
+| **ChatGPT subscription** | Uses your ChatGPT Plus / Pro quota, no extra cost | ChatGPT subscription; Codex CLI (and Node.js if missing) is installed for you |
 | **Claude API key** | Pay per use | [Anthropic API key](https://console.anthropic.com/) |
 | **OpenAI API key** | Pay per use | [OpenAI API key](https://platform.openai.com/) |
 
-- **Subscription** — press **登入 Claude** or **登入 ChatGPT** in Settings; a window opens and walks you through browser sign-in (choose "Sign in with ChatGPT" for Codex).
+- **Subscription** — press **登入 Claude** or **登入 ChatGPT** in Settings; a window opens and walks you through browser sign-in on the official page (Google or email both work; choose "Sign in with ChatGPT" for Codex). If the CLI isn't installed yet, the button reads **安裝並登入** and installs it first: Claude Code via the official `install.ps1` (no Node.js needed), Codex via npm, installing Node.js LTS with winget when missing.
 - **API key** — paste the key and press Test. Keys are stored only in the local `data/threads.db`.
 - Malformed AI responses are retried automatically.
 

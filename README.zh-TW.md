@@ -237,12 +237,12 @@ python main.py
 
 | 選項 | 計費方式 | 需要 |
 | --- | --- | --- |
-| **Claude 訂閱登入**（預設） | 用 Claude Pro 或 Max 訂閱額度，不另外計費 | 本機安裝 [Claude Code](https://claude.com/claude-code) CLI |
-| **ChatGPT 訂閱登入** | 用 ChatGPT Plus 或 Pro 訂閱額度，不另外計費 | 本機安裝 Codex CLI |
+| **Claude 訂閱登入**（預設） | 用 Claude Pro 或 Max 訂閱額度，不另外計費 | Claude 訂閱；[Claude Code](https://claude.com/claude-code) CLI 會自動幫你安裝 |
+| **ChatGPT 訂閱登入** | 用 ChatGPT Plus 或 Pro 訂閱額度，不另外計費 | ChatGPT 訂閱；Codex CLI（缺 Node.js 也會一併安裝）會自動幫你安裝 |
 | **Claude API Key** | 依用量計費 | [Anthropic API 金鑰](https://console.anthropic.com/) |
 | **OpenAI API Key** | 依用量計費 | [OpenAI API 金鑰](https://platform.openai.com/) |
 
-- **訂閱登入**：在設定頁按「登入 Claude」或「登入 ChatGPT」，會開一個視窗，照指示在瀏覽器完成登入（ChatGPT 請選「Sign in with ChatGPT」）。
+- **訂閱登入**：在設定頁按「登入 Claude」或「登入 ChatGPT」，會開一個視窗並開啟官方登入網頁，用 Google 或 Email 登入都可以（ChatGPT 請選「Sign in with ChatGPT」）。還沒安裝 CLI 時按鈕會變成「安裝並登入」，先自動安裝再接著登入：Claude Code 用官方 `install.ps1`（不需要 Node.js），Codex 用 npm 安裝，沒有 Node.js 會先用 winget 裝好 Node.js LTS。
 - **API Key**：貼上金鑰後按「測試」。金鑰只存在本機的 `data/threads.db`。
 - AI 回覆格式不對時會自動重試。
 

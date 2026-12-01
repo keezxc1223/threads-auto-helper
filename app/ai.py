@@ -118,7 +118,16 @@ def codex_limits() -> dict | None:
 
 # ---------- 訂閱登入（CLI） ----------
 def _cli(name: str) -> str | None:
-    return shutil.which(name)
+    """找 CLI 執行檔。剛裝好的 CLI 不在本程式啟動時的 PATH 裡，所以也找官方預設安裝位置。"""
+    exe = shutil.which(name)
+    if exe:
+        return exe
+    home, appdata = os.path.expanduser("~"), os.environ.get("APPDATA", "")
+    spots = {
+        "claude": [os.path.join(home, ".local", "bin", "claude.exe")],
+        "codex": [os.path.join(appdata, "npm", "codex.cmd")] if appdata else [],
+    }.get(name, [])
+    return next((p for p in spots if os.path.isfile(p)), None)
 
 
 def _run(args: list[str], stdin: str, timeout: int = 240) -> subprocess.CompletedProcess:
@@ -170,7 +179,7 @@ def _ask_claude_cli(system: str, prompt: str) -> str:
 def _ask_claude_cli_once(system: str, prompt: str) -> str:
     exe = _cli("claude")
     if not exe:
-        raise AIError("找不到 Claude Code，請先安裝（npm i -g @anthropic-ai/claude-code）")
+        raise AIError("尚未安裝 Claude Code，請到「設定」按「安裝並登入 Claude」")
     # Windows 的 claude 是 claude.CMD，多行參數經過 cmd.exe 會在第一個換行被截斷，
     # 所以 system prompt 一律寫成檔案再用 --system-prompt-file 傳
     os.makedirs(WORK_DIR, exist_ok=True)
@@ -229,7 +238,7 @@ def _ask_claude_cli_once(system: str, prompt: str) -> str:
 def _ask_codex_cli(system: str, prompt: str) -> str:
     exe = _cli("codex")
     if not exe:
-        raise AIError("找不到 Codex CLI，請先安裝（npm i -g @openai/codex）")
+        raise AIError("尚未安裝 Codex CLI，請到「設定」按「安裝並登入 ChatGPT」")
     out_file = os.path.join(WORK_DIR, f"codex_{uuid.uuid4().hex}.txt")
     if os.path.exists(out_file):
         os.remove(out_file)
@@ -296,14 +305,42 @@ def cli_status() -> dict:
     return res
 
 
-def open_login(provider: str):
-    """開一個主控台視窗讓使用者完成訂閱登入。"""
-    cmd = {"claude_cli": "claude auth login", "codex_cli": "codex login"}.get(provider)
-    if not cmd:
+CLAUDE_INSTALL_PS = "irm https://claude.ai/install.ps1 | iex"  # Claude Code 官方 Windows 安裝程式，不需 Node.js
+
+
+def open_login(provider: str) -> str:
+    """開一個 PowerShell 視窗讓使用者完成訂閱登入；還沒安裝就先自動安裝再登入。回傳 'login' 或 'install'。"""
+    name, sub = {"claude_cli": ("claude", "auth login"), "codex_cli": ("codex", "login")}.get(provider, (None, None))
+    if not name:
         raise AIError("此來源不需要登入")
-    if not _cli(cmd.split()[0]):
-        raise AIError("尚未安裝對應的工具")
-    subprocess.Popen(f'start "AI 登入" cmd /k {cmd}', shell=True)
+    exe = _cli(name)
+    q = lambda p: p.replace("'", "''")  # PowerShell 單引號字串跳脫（路徑裡可能有 '）
+    if exe:
+        script = f"& '{q(exe)}' {sub}"
+        mode = "login"
+    elif name == "claude":
+        target = os.path.join(os.path.expanduser("~"), ".local", "bin", "claude.exe")
+        script = (f"Write-Host '正在安裝 Claude Code（官方安裝程式）…'; {CLAUDE_INSTALL_PS}; "
+                  f"if (Test-Path '{q(target)}') {{ Write-Host ''; Write-Host '安裝完成，接著登入，請在開啟的網頁登入 Claude 帳號'; "
+                  f"& '{q(target)}' {sub} }} else {{ Write-Host '安裝失敗，請把上面的訊息截圖回報' }}")
+        mode = "install"
+    else:
+        # Codex 只能用 npm 裝；沒有 Node.js 就先用 Windows 內建的 winget 裝 Node.js LTS
+        if not shutil.which("npm") and not shutil.which("winget"):
+            raise AIError("安裝 Codex CLI 需要 Node.js，請先到 https://nodejs.org 下載安裝（LTS 版），裝好後再按一次")
+        target = os.path.join(os.environ.get("APPDATA", ""), "npm", "codex.cmd")
+        node = ("if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { "
+                "Write-Host '先安裝 Node.js（Codex 需要），若跳出系統權限詢問請按「是」…'; "
+                "winget install -e --id OpenJS.NodeJS.LTS --accept-package-agreements --accept-source-agreements; "
+                "$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + "
+                "[Environment]::GetEnvironmentVariable('Path','User') }; ")
+        script = (f"{node}Write-Host '正在安裝 Codex CLI…'; npm i -g @openai/codex; "
+                  f"if (Test-Path '{q(target)}') {{ Write-Host ''; Write-Host '安裝完成，接著登入，請選 Sign in with ChatGPT'; "
+                  f"& '{q(target)}' {sub} }} else {{ Write-Host '安裝失敗，請把上面的訊息截圖回報' }}")
+        mode = "install"
+    subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-NoExit", "-Command", script],
+                     creationflags=subprocess.CREATE_NEW_CONSOLE)
+    return mode
 
 
 # ---------- API Key ----------

@@ -1184,7 +1184,7 @@ async function commentAction(btn, act, id, rows) {
 
 /* ---- 設定 ---- */
 const PROV = {
-  claude_cli: { desc: '用你的 Claude Pro／Max 訂閱（透過本機 Claude Code），不另外計費', login: '登入 Claude', loginHint: '會開一個視窗，照指示用瀏覽器登入你的 Claude 帳號', key: 'cli_model' },
+  claude_cli: { desc: '用你的 Claude Pro／Max 訂閱（透過本機 Claude Code），不另外計費', login: '登入 Claude', loginHint: '會開一個視窗並開啟官方登入網頁，用 Google 或 Email 登入你的 Claude 帳號', key: 'cli_model' },
   codex_cli: { desc: '用你的 ChatGPT Plus／Pro 訂閱（透過本機 Codex CLI），不另外計費', login: '登入 ChatGPT', loginHint: '會開一個視窗，選「Sign in with ChatGPT」登入', key: 'codex_model' },
   claude_api: { desc: '使用 Anthropic API Key，依用量計費', key: 'model' },
   openai_api: { desc: '使用 OpenAI API Key，依用量計費', key: 'openai_model' },
@@ -1291,9 +1291,11 @@ R.settings = async () => {
   });
   $('#view').querySelectorAll('[data-prov]').forEach(b => b.onclick = () => { S.provider = b.dataset.prov; R.settings(); });
   $('#view').querySelectorAll('[data-login]').forEach(b => b.onclick = () => busy(b, async () => {
-    await api('POST', '/api/ai/login', { provider: b.dataset.login });
+    const r = await api('POST', '/api/ai/login', { provider: b.dataset.login });
     S.autoDetected[b.dataset.login] = false;
-    toast('已開啟登入視窗，登入完成後這頁會自動偵測可用模型');
+    toast(r.mode === 'install'
+      ? '已開啟安裝視窗，裝好會自動接著登入（用 Google 或 Email 都可以），完成後這頁會自動偵測可用模型'
+      : '已開啟登入視窗，登入完成後這頁會自動偵測可用模型');
     pollLogin(b.dataset.login);
   }));
   $('#sDetect').onclick = async e => { if (!isCli) await api('PUT', '/api/settings', collect()); detectModels(p, e.currentTarget); };
@@ -1310,6 +1312,14 @@ R.settings = async () => {
       const el = $('#st-' + k); if (!el) continue;
       el.innerHTML = !v.installed ? '<span class="pill err">未安裝</span>' : v.logged_in ? '<span class="pill ok">已登入</span>' : '<span class="pill warn">未登入</span>';
     }
+    // 還沒安裝 → 登入按鈕改成「安裝並登入」，按下去會自動安裝再接著登入
+    const lb = $('#view [data-login]');
+    if (lb && st[p] && !st[p].installed) {
+      lb.innerHTML = `${I.globe}安裝並登入 ${p === 'claude_cli' ? 'Claude' : 'ChatGPT'}`;
+      lb.nextElementSibling.textContent = p === 'claude_cli'
+        ? '會用官方安裝程式自動裝好 Claude Code（約 1～2 分鐘，不需要 Node.js），接著開網頁用 Google 或 Email 登入'
+        : '會自動安裝 Codex CLI（沒有 Node.js 會一併裝好，約 2～5 分鐘），接著選「Sign in with ChatGPT」登入';
+    }
     // 已登入但還沒偵測過模型 → 自動偵測一次
     const cur = st[p];
     if (cur && cur.logged_in && !list.length && !S.autoDetected[p] && S.view === 'settings') {
@@ -1324,7 +1334,7 @@ function pollLogin(p) {
   clearInterval(loginTimer);
   let n = 0;
   loginTimer = setInterval(async () => {
-    if (++n > 60) return clearInterval(loginTimer);
+    if (++n > 180) return clearInterval(loginTimer);  // 最多等 15 分鐘（含安裝時間）
     try {
       const st = await api('GET', '/api/ai/status');
       if (st[p] && st[p].logged_in) {

@@ -499,10 +499,10 @@ def ai_status():
 @app.post("/api/ai/login")
 def ai_login(data: dict = Body(...)):
     try:
-        ai.open_login(data.get("provider", ""))
+        mode = ai.open_login(data.get("provider", ""))
     except Exception as e:
         _err(e)
-    return {"ok": True}
+    return {"ok": True, "mode": mode}
 
 
 @app.post("/api/ai/models")
