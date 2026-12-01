@@ -176,7 +176,34 @@ def plan_next(rule: dict) -> str:
     return _fmt(min(nxt, end - timedelta(minutes=1)))
 
 
+# ---------- AI 額度用完：暫停 AI 工作，到重置時間自動繼續 ----------
+_pause_lock = threading.Lock()
+_pause_noted = {"until": None}
+
+
+def ai_paused() -> bool:
+    """AI 額度用完暫停中就回傳 True（只擋要用 AI 的寫文與海巡，排好的貼文與留言照常送出）。"""
+    until = ai.paused_until()
+    with _pause_lock:
+        if until:
+            return True
+        if _pause_noted["until"]:
+            _pause_noted["until"] = None
+            db.log("AI 額度已重置，恢復 AI 寫文與海巡", "ok")
+    return False
+
+
+def _note_limit(e: "ai.AILimitError", who: str):
+    with _pause_lock:
+        if _pause_noted["until"] == e.until:
+            return
+        _pause_noted["until"] = e.until
+    db.log(f"[{who}] {e}，先暫停 AI 寫文與海巡，時間到自動繼續（排好的貼文與留言照常送出）", "warn")
+
+
 def do_autopost(aid_filter=None) -> bool:
+    if ai_paused():
+        return False
     now = datetime.now()
     for rule in _by_acc("SELECT * FROM autopost WHERE enabled=1", aid_filter):
         aid = rule["account_id"]
@@ -200,6 +227,9 @@ def do_autopost(aid_filter=None) -> bool:
             f"今天第 {_auto_posts_today(aid) + 1} / {rule['per_day']} 篇")
         try:
             items = ai.write_posts(topic, rule["persona"], 1, rule["length"] or "中", recent)
+        except ai.AILimitError as e:
+            _note_limit(e, name)  # next_at 不動，額度恢復後馬上補寫
+            return True
         except Exception as e:
             db.log(f"[{name}] AI 自動寫文失敗：{e}", "error")
             db.run("UPDATE autopost SET next_at=? WHERE account_id=?",
@@ -321,6 +351,12 @@ def run_task(task: dict):
             try:
                 draft = ai.draft_comment(p["text"], p["author"], task["persona"], kw, recent_comments(aid),
                                          length=task.get("length") or "中")
+            except ai.AILimitError as e:
+                # 額度用完：這篇下次再處理，任務也改回原本的上次執行時間，恢復後馬上重跑
+                db.run("DELETE FROM seen WHERE account_id=? AND post_url=?", (aid, p["url"]))
+                db.run("UPDATE tasks SET last_run=? WHERE id=?", (task["last_run"], task["id"]))
+                _note_limit(e, name)
+                return
             except Exception as e:
                 # AI 掛掉不是貼文的問題，取消「已看過」，下一輪還能再處理這篇
                 db.run("DELETE FROM seen WHERE account_id=? AND post_url=?", (aid, p["url"]))
@@ -339,6 +375,8 @@ def run_task(task: dict):
 
 
 def do_due_task(aid_filter=None) -> bool:
+    if ai_paused():
+        return False
     for t in _by_acc("SELECT * FROM tasks WHERE enabled=1", aid_filter, tail=" ORDER BY id"):
         last = t["last_run"]
         if last:

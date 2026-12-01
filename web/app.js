@@ -174,7 +174,7 @@ function renderSys() {
   const logged = S.accounts.filter(a => a.logged_in).length;
   $('#sys').innerHTML = `
     <span class="chip"><span class="d ${st.running ? 'ok' : ''}"></span>引擎 <b>${st.running ? (st.busy ? '執行中' : '待命') : '暫停'}</b></span>
-    <span class="chip hide-sm">${I.cpu}<b>${esc(st.ai_provider || '未設定 AI')}</b></span>
+    <span class="chip hide-sm">${I.cpu}<b>${esc(st.ai_provider || '未設定 AI')}</b>${st.ai_paused_until ? `<span class="d warn"></span>額度用完 · <b>${esc(st.ai_paused_until)}</b> 自動恢復` : ''}</span>
     <span class="chip hide-sm">${I.users}帳號 <b>${logged}/${st.accounts ?? 0}</b> 已登入</span>
     <span class="chip clock" id="clock">${clockText()}</span>`;
 }

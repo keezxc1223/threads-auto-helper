@@ -15,7 +15,7 @@ import subprocess
 import tempfile
 import time
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from . import db
 
@@ -34,6 +34,94 @@ PROVIDERS = {
 
 class AIError(Exception):
     pass
+
+
+class AILimitError(AIError):
+    """訂閱額度用完（例如 Claude 5 小時額度）；until 是預計恢復時間。"""
+
+    def __init__(self, msg: str, provider: str, until: datetime):
+        super().__init__(msg)
+        self.provider, self.until = provider, until
+
+
+# ---------- 額度用完：暫停到重置時間 ----------
+LIMIT_HINTS = ("hit your", "usage limit", "out of usage credits", "limit reached", "rate_limit_exceeded",
+               "quota exceeded", "try again at", "try again in")
+
+
+def _looks_like_limit(err: str) -> bool:
+    e = (err or "").lower()
+    return any(h in e for h in LIMIT_HINTS)
+
+
+def _parse_reset(err: str, windows: list | None = None) -> datetime:
+    """從額度視窗（status=rejected 的 resets_at）或錯誤文字推出恢復時間；推不出就 30 分鐘後再試。"""
+    now = datetime.now()
+    ts = [w.get("resets_at") for w in (windows or []) if w.get("status") == "rejected" and w.get("resets_at")]
+    try:
+        if ts:
+            t = datetime.fromtimestamp(max(float(x) for x in ts))
+            if t > now:
+                return t
+    except (TypeError, ValueError, OSError):
+        pass
+    e = (err or "").lower()
+    # 「resets 1:40am」「try again at 3:05 PM」
+    m = re.search(r"(?:resets|again at)\s+(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?", e)
+    if m:
+        h, mi = int(m.group(1)), int(m.group(2) or 0)
+        ap = (m.group(3) or "").replace(".", "")
+        if ap == "pm" and h < 12:
+            h += 12
+        elif ap == "am" and h == 12:
+            h = 0
+        if h < 24 and mi < 60:
+            t = now.replace(hour=h, minute=mi, second=0, microsecond=0)
+            if t <= now:
+                t += timedelta(days=1)
+            return t
+    # 「try again in 2 days 3 hours 5 minutes」
+    m = re.search(r"again in ([^.]+)", e)
+    if m:
+        secs = 0
+        for n, unit in re.findall(r"(\d+)\s*(day|hour|hr|minute|min|second|sec)", m.group(1)):
+            secs += int(n) * {"day": 86400, "hour": 3600, "hr": 3600, "minute": 60, "min": 60}.get(unit, 1)
+        if secs:
+            return now + timedelta(seconds=secs)
+    return now + timedelta(minutes=30)
+
+
+def _limit_error(provider: str, err: str, windows: list | None = None) -> AILimitError:
+    until = _parse_reset(err, windows) + timedelta(minutes=1)  # 多等 1 分鐘，避免剛好卡在重置前
+    try:
+        db.set_setting(f"ai_paused_{provider}", until.strftime("%Y-%m-%d %H:%M:%S"))
+    except Exception:
+        pass
+    return AILimitError(f"{ {'claude_cli': 'Claude', 'codex_cli': 'ChatGPT'}.get(provider, provider)} 額度已用完，預計 {until:%m/%d %H:%M} 恢復", provider, until)
+
+
+def paused_until() -> datetime | None:
+    """目前使用的 AI 來源若因額度用完而暫停中，回傳恢復時間；沒暫停或時間已到回傳 None。"""
+    p = db.get_setting("ai_provider") or "claude_cli"
+    v = db.get_setting(f"ai_paused_{p}")
+    if not v:
+        return None
+    try:
+        t = datetime.strptime(v, "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        t = None
+    if t and t > datetime.now():
+        return t
+    db.set_setting(f"ai_paused_{p}", "")
+    return None
+
+
+def _clear_pause(provider: str):
+    try:
+        if db.get_setting(f"ai_paused_{provider}"):
+            db.set_setting(f"ai_paused_{provider}", "")
+    except Exception:
+        pass
 
 
 # ---------- 用量紀錄 ----------
@@ -227,11 +315,14 @@ def _ask_claude_cli_once(system: str, prompt: str) -> str:
         err = (r.stderr.decode("utf-8", "replace").strip() + " " + out).strip()
         if not err:
             err = f"沒有回應（結束代碼 {r.returncode}）"
+        if _looks_like_limit(err) or any(w.get("status") == "rejected" for w in windows):
+            raise _limit_error("claude_cli", err, windows)
         if _looks_like_auth(err):
             e = AIError("Claude 尚未登入，請到「設定」按「登入 Claude」")
             e.auth, e.detail = True, err
             raise e
         raise AIError(f"Claude Code 錯誤：{err[:200]}")
+    _clear_pause("claude_cli")
     return out
 
 
@@ -271,9 +362,12 @@ def _ask_codex_cli(system: str, prompt: str) -> str:
             r.returncode == 0 and bool(out))
     if r.returncode != 0 or not out:
         err = (r.stderr.decode("utf-8", "replace").strip() + " " + ev_err).strip()
+        if _looks_like_limit(err):
+            raise _limit_error("codex_cli", err)
         if _looks_like_auth(err):
             raise AIError("ChatGPT 尚未登入，請到「設定」按「登入 ChatGPT」")
         raise AIError(f"Codex 錯誤：{err[-200:]}")
+    _clear_pause("codex_cli")
     return out
 
 
