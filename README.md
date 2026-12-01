@@ -53,7 +53,7 @@
 - **Four AI sources** — Claude or ChatGPT via your existing subscription (no extra cost), or a Claude / OpenAI API key.
 - **Duplicate guard** — new text is compared against recent output and rewritten if too similar; patrolled posts are never revisited.
 - **Dashboard console** — dark control-panel UI with live engine status, a 14-day posting/reply chart, a processing pipeline view, and a terminal-style log. Icons and animations are pure SVG.
-- **AI usage & quota** — every AI call is metered. See token usage per day and month, Claude subscription 5-hour / weekly quota utilization, and API rate-limit headroom. When a subscription quota runs out, AI writing and patrols pause until the reset time and then resume on their own.
+- **AI usage & quota** — every AI call is metered. See token usage per day and month, Claude subscription 5-hour / weekly quota utilization, and API rate-limit headroom. When a subscription quota runs out, the other subscription (Claude / ChatGPT) takes over if it is signed in and hands back after the reset; otherwise AI writing and patrols pause until the reset time and then resume on their own.
 - **Local-first** — accounts, posts, replies, and keys live in `data/` on your machine. Nothing goes through a third-party server, except prompts sent to the AI provider you pick.
 
 ---

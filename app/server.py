@@ -44,6 +44,7 @@ def state():
         "upcoming": worker_mod.upcoming(),
         "ai_provider": ai.PROVIDERS.get(db.get_setting("ai_provider"), ""),
         "ai_paused_until": (lambda t: t.strftime("%H:%M") if t else "")(ai.paused_until()),
+        "ai_fallback_on": ai.fallback_active(),
         "accounts": db.one("SELECT COUNT(*) n FROM accounts")["n"],
         "scheduled": db.one("SELECT COUNT(*) n FROM posts WHERE status='scheduled'")["n"],
         "posted_today": db.one("SELECT COUNT(*) n FROM posts WHERE status='sent' AND posted_at LIKE ?", (t,))["n"],

@@ -129,6 +129,7 @@ DEFAULT_SETTINGS = {
     "run_mode": "single",
     "max_parallel": "2",
     "brand_persona": "",
+    "ai_fallback": "1",  # 訂閱額度用完時自動改用另一個已登入的訂閱
 }
 
 

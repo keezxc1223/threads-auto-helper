@@ -97,12 +97,17 @@ def _limit_error(provider: str, err: str, windows: list | None = None) -> AILimi
         db.set_setting(f"ai_paused_{provider}", until.strftime("%Y-%m-%d %H:%M:%S"))
     except Exception:
         pass
-    return AILimitError(f"{ {'claude_cli': 'Claude', 'codex_cli': 'ChatGPT'}.get(provider, provider)} 額度已用完，預計 {until:%m/%d %H:%M} 恢復", provider, until)
+    return AILimitError(f"{SUB_NAME.get(provider, provider)} 額度已用完，預計 {until:%m/%d %H:%M} 恢復", provider, until)
 
 
-def paused_until() -> datetime | None:
-    """目前使用的 AI 來源若因額度用完而暫停中，回傳恢復時間；沒暫停或時間已到回傳 None。"""
-    p = db.get_setting("ai_provider") or "claude_cli"
+SUBS = {"claude_cli": "codex_cli", "codex_cli": "claude_cli"}  # 兩個訂閱登入互為備援
+SUB_NAME = {"claude_cli": "Claude", "codex_cli": "ChatGPT"}
+_ready_cache: dict = {}
+_fb_state = {"on": None}  # 目前改用哪個備援來源（None＝沒有）
+
+
+def provider_paused(p: str) -> datetime | None:
+    """某個 AI 來源因額度用完而暫停中就回傳恢復時間；沒暫停或時間已到回傳 None。"""
     v = db.get_setting(f"ai_paused_{p}")
     if not v:
         return None
@@ -114,6 +119,46 @@ def paused_until() -> datetime | None:
         return t
     db.set_setting(f"ai_paused_{p}", "")
     return None
+
+
+def _sub_ready(p: str) -> bool:
+    """訂閱 CLI 已安裝且已登入（查一次要幾秒，快取 10 分鐘）。"""
+    hit = _ready_cache.get(p)
+    if hit and time.time() - hit[1] < 600:
+        return hit[0]
+    try:
+        ok = bool(cli_status()[p]["logged_in"])
+    except Exception:
+        ok = False
+    _ready_cache[p] = (ok, time.time())
+    return ok
+
+
+def fallback_for(p: str) -> str | None:
+    """主要來源額度用完時可以接手的另一個訂閱；沒開備援、沒登入或也用完就回傳 None。"""
+    q = SUBS.get(p)
+    if not q or db.get_setting("ai_fallback") != "1" or provider_paused(q) or not _sub_ready(q):
+        return None
+    return q
+
+
+def paused_until() -> datetime | None:
+    """目前的 AI 來源額度用完、而且沒有備援可用時，回傳恢復時間；能用（含改用備援）就回傳 None。"""
+    p = db.get_setting("ai_provider") or "claude_cli"
+    until = provider_paused(p)
+    if not until or fallback_for(p):
+        return None
+    # 兩個訂閱都用完：哪個先重置就先用哪個
+    q = SUBS.get(p)
+    qu = provider_paused(q) if q and db.get_setting("ai_fallback") == "1" and _sub_ready(q) else None
+    return min(until, qu) if qu else until
+
+
+def fallback_active() -> str:
+    """主要來源額度用完、正在改用備援時，回傳備援名稱（給介面顯示）。"""
+    p = db.get_setting("ai_provider") or "claude_cli"
+    q = fallback_for(p) if provider_paused(p) else None
+    return SUB_NAME.get(q, "") if q else ""
 
 
 def _clear_pause(provider: str):
@@ -506,12 +551,43 @@ def _ask_openai_api(system: str, prompt: str) -> str:
     return (resp.output_text or "").strip()
 
 
+def _ask_sub(p: str, system: str, prompt: str) -> str:
+    return _ask_claude_cli(system, prompt) if p == "claude_cli" else _ask_codex_cli(system, prompt)
+
+
+def _switch_note(to: str | None, main: str, until: datetime | None = None):
+    """改用備援／換回主要來源時各記一筆紀錄。"""
+    if _fb_state["on"] == to:
+        return
+    _fb_state["on"] = to
+    if to:
+        db.log(f"{SUB_NAME[main]} 額度已用完，自動改用 {SUB_NAME[to]} 繼續"
+               + (f"，{SUB_NAME[main]} 預計 {until:%m/%d %H:%M} 恢復後換回" if until else ""), "warn")
+    else:
+        db.log(f"{SUB_NAME[main]} 額度已恢復，換回 {SUB_NAME[main]}", "ok")
+
+
 def _ask(system: str, prompt: str, max_tokens: int = 4000) -> str:
     p = db.get_setting("ai_provider") or "claude_cli"
-    if p == "claude_cli":
-        return _ask_claude_cli(system, prompt)
-    if p == "codex_cli":
-        return _ask_codex_cli(system, prompt)
+    if p in SUBS:
+        # 主要來源還在暫停就直接用備援，不浪費一次呼叫；主要來源額度用完也改用備援
+        err = None
+        if not provider_paused(p):
+            try:
+                out = _ask_sub(p, system, prompt)
+                if _fb_state["on"]:
+                    _switch_note(None, p)
+                return out
+            except AILimitError as e:
+                err = e
+        q = fallback_for(p)
+        if not q:
+            if err:
+                raise err
+            until = provider_paused(p) or datetime.now()
+            raise AILimitError(f"{SUB_NAME[p]} 額度已用完，預計 {until:%m/%d %H:%M} 恢復", p, until)
+        _switch_note(q, p, provider_paused(p))
+        return _ask_sub(q, system, prompt)
     if p == "openai_api":
         return _ask_openai_api(system, prompt)
     return _ask_claude_api(system, prompt, max_tokens)

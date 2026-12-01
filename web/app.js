@@ -174,7 +174,7 @@ function renderSys() {
   const logged = S.accounts.filter(a => a.logged_in).length;
   $('#sys').innerHTML = `
     <span class="chip"><span class="d ${st.running ? 'ok' : ''}"></span>引擎 <b>${st.running ? (st.busy ? '執行中' : '待命') : '暫停'}</b></span>
-    <span class="chip hide-sm">${I.cpu}<b>${esc(st.ai_provider || '未設定 AI')}</b>${st.ai_paused_until ? `<span class="d warn"></span>額度用完 · <b>${esc(st.ai_paused_until)}</b> 自動恢復` : ''}</span>
+    <span class="chip hide-sm">${I.cpu}<b>${esc(st.ai_provider || '未設定 AI')}</b>${st.ai_paused_until ? `<span class="d warn"></span>額度用完 · <b>${esc(st.ai_paused_until)}</b> 自動恢復` : st.ai_fallback_on ? `<span class="d warn"></span>額度用完 · 暫用 <b>${esc(st.ai_fallback_on)}</b>` : ''}</span>
     <span class="chip hide-sm">${I.users}帳號 <b>${logged}/${st.accounts ?? 0}</b> 已登入</span>
     <span class="chip clock" id="clock">${clockText()}</span>`;
 }
@@ -1241,6 +1241,8 @@ R.settings = async () => {
           <div class="row" style="margin-top:4px"><button class="btn sm" id="sDetect">${I.refresh}偵測可用模型</button>
           <span class="hint" id="modelHint">${list.length ? `已偵測到 ${list.length} 個可用模型` : (isCli ? '登入後會自動偵測，也可以手動按「偵測可用模型」' : '填好金鑰並儲存後，按「偵測可用模型」')}</span></div></div>
         <div class="row"><button class="btn primary" id="sTest">${I.play}測試 AI</button><span class="faint" id="testOut"></span></div>
+        ${isCli ? `<div class="row"><label class="switch"><input type="checkbox" id="sFallback" ${s.ai_fallback !== '0' ? 'checked' : ''}><span></span></label>
+          <div><b>額度用完自動改用${p === 'claude_cli' ? ' ChatGPT' : ' Claude'}</b><div class="hint">兩個訂閱都登入時，${p === 'claude_cli' ? 'Claude' : 'ChatGPT'} 的 5 小時或每週額度用完就先用另一個接手，重置後自動換回。另一個沒登入或也用完，就暫停 AI 寫文與海巡到重置時間</div></div></div>` : ''}
       </div>
     </div>
     <div class="card" id="usageCard"></div>
@@ -1283,6 +1285,11 @@ R.settings = async () => {
   });
   modeUi();
   bindLimitWarn($('#sHour'), $('#hourWarn'), 'comment');
+  if ($('#sFallback')) $('#sFallback').onchange = async e => {
+    await api('PUT', '/api/settings', { ai_fallback: e.target.checked ? '1' : '0' });
+    s.ai_fallback = e.target.checked ? '1' : '0';
+    toast(e.target.checked ? '已開啟：額度用完自動改用另一個訂閱' : '已關閉自動改用另一個訂閱');
+  };
   if (p === s.ai_provider) api('GET', '/api/ai/usage').then(u => drawUsage($('#usageCard'), u)).catch(() => { });
   else $('#usageCard').remove();
   $('#view').querySelectorAll('[data-model]').forEach(b => b.onclick = () => {

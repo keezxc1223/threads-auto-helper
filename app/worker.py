@@ -194,11 +194,15 @@ def ai_paused() -> bool:
 
 
 def _note_limit(e: "ai.AILimitError", who: str):
+    until = ai.paused_until() or e.until  # 兩個訂閱都用完時，以先重置的那個為準
     with _pause_lock:
-        if _pause_noted["until"] == e.until:
+        if _pause_noted["until"] == until:
             return
-        _pause_noted["until"] = e.until
-    db.log(f"[{who}] {e}，先暫停 AI 寫文與海巡，時間到自動繼續（排好的貼文與留言照常送出）", "warn")
+        _pause_noted["until"] = until
+    p = db.get_setting("ai_provider") or "claude_cli"
+    both = e.provider != p  # 連備援也用完了
+    what = "Claude 與 ChatGPT 額度都用完了" if both else f"{ai.SUB_NAME.get(e.provider, 'AI')} 額度已用完"
+    db.log(f"[{who}] {what}，先暫停 AI 寫文與海巡，預計 {until:%m/%d %H:%M} 自動繼續（排好的貼文與留言照常送出）", "warn")
 
 
 def do_autopost(aid_filter=None) -> bool:
