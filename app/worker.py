@@ -348,6 +348,10 @@ def recent_comments(aid: int, n: int = 40) -> list[str]:
     return [r["draft"] for r in rows]
 
 
+def split_keywords(text: str) -> list[str]:
+    return [k.strip() for k in text.replace("，", ",").replace("\n", ",").split(",") if k.strip()]
+
+
 def run_task(task: dict):
     aid = task["account_id"]
     name = _account_name(aid)
@@ -360,7 +364,7 @@ def run_task(task: dict):
         return
     want = min(task["max_per_run"], room)
     me = (db.one("SELECT username FROM accounts WHERE id=?", (aid,)) or {}).get("username", "")
-    keywords = [k.strip() for k in task["keywords"].replace("，", ",").replace("\n", ",").split(",") if k.strip()]
+    keywords = split_keywords(task["keywords"])
     random.shuffle(keywords)
     made = 0
     db.log(f"[{name}] 海巡「{task['name']}」開始")

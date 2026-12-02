@@ -8,7 +8,7 @@ from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import ai, db, threads_bot
+from . import ai, db, patrol_test, threads_bot
 from . import worker as worker_mod
 from . import __version__
 from .cdp import Browser
@@ -402,6 +402,26 @@ def run_task_now(tid: int):
 @app.delete("/api/tasks/{tid}")
 def del_task(tid: int):
     db.run("DELETE FROM tasks WHERE id=?", (tid,))
+    return {"ok": True}
+
+
+# ---------- 海巡測試（只看結果，不送出） ----------
+@app.post("/api/patrol/test")
+def patrol_test_start(data: dict = Body(...)):
+    try:
+        return {"id": patrol_test.start(data)}
+    except Exception as e:
+        _err(e)
+
+
+@app.get("/api/patrol/test")
+def patrol_test_status():
+    return patrol_test.status()
+
+
+@app.post("/api/patrol/test/stop")
+def patrol_test_stop():
+    patrol_test.stop()
     return {"ok": True}
 
 

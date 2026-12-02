@@ -1072,6 +1072,7 @@ function taskCard(t) {
     <div class="row end">
       <button class="btn sm danger" data-tact="del" data-id="${t.id}">${I.trash}刪除</button>
       <button class="btn sm" data-tact="edit" data-id="${t.id}">${I.edit}編輯</button>
+      <button class="btn sm" data-tact="test" data-id="${t.id}" title="照海巡的方式找文、寫留言，但不會送出">${I.wand}測試留言</button>
       <button class="btn sm primary" data-tact="run" data-id="${t.id}">${I.play}立即執行</button>
     </div>
   </div>`;
@@ -1100,12 +1101,12 @@ function taskModal(t) {
     <div class="field"><label>留言方式</label><div class="seg" id="tMode"><button data-v="auto" class="${t.mode !== 'review' ? 'on' : ''}">自動送出</button><button data-v="review" class="${t.mode === 'review' ? 'on' : ''}">審核後才送出</button></div>
       <span class="hint">選「審核後才送出」時，AI 寫好的留言會放在「留言紀錄 → 待審核」，你按核准才會送</span></div>
     <div class="field"><label>搜尋排序</label><div class="seg" id="tRecent"><button data-v="1" class="${t.recent ? 'on' : ''}">最近（新貼文）</button><button data-v="0" class="${t.recent ? '' : 'on'}">最相關（熱門）</button></div></div>
-    <div class="row end"><button class="btn ghost" onclick="closeModal()">取消</button><button class="btn accent" id="tSave">${I.check}儲存</button></div>
+    <div class="row end"><button class="btn" id="tTest" title="用目前填的內容找文、寫留言，但不會送出" style="margin-right:auto">${I.wand}測試留言（不送出）</button><button class="btn ghost" onclick="closeModal()">取消</button><button class="btn accent" id="tSave">${I.check}儲存</button></div>
   </div>`);
   bindPresets($('#modal'), PATROL_PRESETS, $('#tPersona'), { kind: 'comment', source: () => $('#tKw').value, need: '請先填寫關鍵字' });
   const getTaskImgs = imagePicker($('#tImgs'), parseImgs(t.images));
   ['#tRecent', '#tMode', '#tLen'].forEach(sel => $(sel).querySelectorAll('button').forEach(b => b.onclick = () => { $(sel).querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on'); }));
-  $('#tSave').onclick = e => busy(e.currentTarget, async () => {
+  const form = () => {
     const d = {
       account_id: +$('#tAcc').value, name: $('#tName').value.trim() || '未命名任務', keywords: $('#tKw').value.trim(),
       persona: $('#tPersona').value.trim(), interval_min: Math.max(10, +$('#tInt').value || 60),
@@ -1114,6 +1115,11 @@ function taskModal(t) {
     };
     if (!d.account_id) throw new Error('請先新增帳號');
     if (!d.keywords) throw new Error('請輸入關鍵字');
+    return d;
+  };
+  $('#tTest').onclick = e => busy(e.currentTarget, async () => { const d = form(); patrolTestModal({ ...t, ...d, images: JSON.stringify(d.images) }); });
+  $('#tSave').onclick = e => busy(e.currentTarget, async () => {
+    const d = form();
     if (t.id) await api('PUT', `/api/tasks/${t.id}`, d); else await api('POST', '/api/tasks', d);
     closeModal(); R.patrol(); refreshState();
   });
@@ -1122,9 +1128,79 @@ function taskModal(t) {
 async function taskAction(btn, act, id, tasks) {
   const t = tasks.find(x => x.id === id);
   if (act === 'edit') return taskModal(t);
+  if (act === 'test') return patrolTestModal(t);
   if (act === 'del') return confirmDelete('刪除海巡任務', `<p>確定要刪除「${esc(t.name)}」？刪除後無法復原，已產生的留言紀錄會保留。</p>`,
     async () => { await api('DELETE', `/api/tasks/${id}`); toast('已刪除'); R.patrol(); });
   if (act === 'run') return busy(btn, async () => { await api('POST', `/api/tasks/${id}/run`); toast('已排入，稍後開始執行，進度看「總覽」紀錄'); });
+}
+
+/* 海巡測試：找文、寫留言都跟正式海巡一樣，只看結果不送出 */
+const TEST_REASON = { similar: '重寫多次仍和近期留言太像，正式海巡會略過', format: 'AI 沒有照格式輸出，正式海巡會略過' };
+function testItem(r) {
+  const why = [r.check ? 'AI 判斷：' + r.check : '', TEST_REASON[r.reason] || ''].filter(Boolean).join('　') || (r.draft ? '' : 'AI 判斷不適合留言');
+  return `<div class="item"><div class="body">
+    <div class="meta">${r.draft ? '<span class="pill ok">會留言</span>' : '<span class="pill warn">略過</span>'}<a class="link" href="${esc(r.url)}" target="_blank">@${esc(r.author)}</a>
+      <span class="pill plain">${esc(r.keyword)}</span><span>${I.heart.replace('<svg', '<svg style="width:12px;height:12px;vertical-align:-2px"')} ${r.likes}</span>${r.seen ? '<span class="pill plain" title="正式海巡不會再處理這篇">海巡看過</span>' : ''}</div>
+    <div class="quote">${esc((r.text || '').slice(0, 260))}${(r.text || '').length > 260 ? '…' : ''}</div>
+    ${r.draft ? `<div class="reply-line">${I.corner}<div class="text">${esc(r.draft)}</div></div>` : ''}
+    ${why ? `<div class="faint" style="margin-top:8px">${esc(why)}</div>` : ''}
+  </div></div>`;
+}
+
+function patrolTestModal(t) {
+  t = { ...t };
+  modal(`<h2>測試留言：${esc(t.name)}</h2><div class="stack" id="ptRoot">
+    <div class="notice info">${I.shield}<div>照這個任務的關鍵字實際去搜尋貼文、讓 AI 寫留言，<b>只顯示結果，不會送出</b>，也不會進佇列或影響正式海巡。每篇會用到一次以上的 AI 額度。</div></div>
+    <div class="field"><label>留言策略（可以直接改了再測）</label><textarea class="textarea" id="ptPersona" rows="7">${esc(t.persona)}</textarea></div>
+    <div class="field"><label>測試幾篇貼文</label><div class="seg" id="ptCount">${[3, 5, 10, 20].map(n => `<button data-v="${n}" class="${n === 5 ? 'on' : ''}">${n} 篇</button>`).join('')}</div></div>
+    <div class="row end"><button class="btn ghost" onclick="closeModal()">關閉</button><button class="btn" id="ptBack">${I.edit}套用並回到編輯</button>${t.id ? `<button class="btn" id="ptSave">${I.check}儲存策略</button>` : ''}
+      <button class="btn danger" id="ptStop" style="display:none">${I.x}停止</button><button class="btn accent" id="ptRun">${I.play}開始測試</button></div>
+    <div class="faint" id="ptStep"></div>
+    <div class="list" id="ptList"></div>
+  </div>`);
+  const root = $('#ptRoot'), box = $('#ptPersona');
+  const alive = () => root.isConnected && $('#modalBack').classList.contains('show');
+  let shownId = 0, shown = 0, timer = null;
+  $('#ptCount').querySelectorAll('button').forEach(b => b.onclick = () => { $('#ptCount').querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on'); });
+
+  const draw = j => {
+    if (j.id !== shownId) { shownId = j.id; shown = 0; $('#ptList').innerHTML = ''; }
+    j.results.slice(shown).forEach(r => $('#ptList').insertAdjacentHTML('beforeend', testItem(r)));
+    shown = j.results.length;
+    $('#ptRun').style.display = j.running ? 'none' : '';
+    $('#ptStop').style.display = j.running ? '' : 'none';
+    const st = j.stop && j.running ? '處理完手上這篇就停止' : j.step || '';
+    $('#ptStep').innerHTML = `${j.running ? SPIN.replace('<svg', '<svg style="width:13px;height:13px;vertical-align:-2px;margin-right:6px"') : ''}${esc(st)}${j.filtered ? `　讚數不足或內文太短未判斷 ${j.filtered} 篇` : ''}${!j.running && !j.results.length && !j.errors.length && !j.stop ? '　沒有找到可以測試的貼文' : ''}${j.errors.map(x => `<div class="err-text">${esc(x)}</div>`).join('')}`;
+  };
+  const poll = async () => {
+    clearTimeout(timer);
+    if (!alive()) return;
+    let j = null;
+    try { j = await api('GET', '/api/patrol/test'); } catch { }
+    if (!alive()) return;
+    if (j) draw(j);
+    clearTimeout(timer);
+    if (!j || j.running) timer = setTimeout(poll, 1500);
+  };
+  $('#ptRun').onclick = e => busy(e.currentTarget, async () => {
+    await api('POST', '/api/patrol/test', {
+      task_id: t.id || null, account_id: t.account_id, keywords: t.keywords, recent: t.recent, persona: box.value,
+      length: t.length || '中', min_likes: t.min_likes, count: +$('#ptCount .on').dataset.v,
+    });
+    await poll();
+  });
+  $('#ptStop').onclick = e => busy(e.currentTarget, async () => { await api('POST', '/api/patrol/test/stop'); await poll(); });
+  $('#ptBack').onclick = () => taskModal({ ...t, persona: box.value.trim() });
+  if ($('#ptSave')) $('#ptSave').onclick = e => busy(e.currentTarget, async () => {
+    t.persona = box.value.trim();
+    await api('PUT', `/api/tasks/${t.id}`, { persona: t.persona });
+    toast('已儲存留言策略，之後的海巡會照這份');
+    if (S.view === 'patrol') R.patrol();
+  });
+  // 關掉視窗再打開，測試還在跑（或這個任務剛測完）就接著顯示
+  api('GET', '/api/patrol/test').then(j => {
+    if (alive() && j.id && !shownId && (j.running || (t.id && j.task_id === t.id))) { draw(j); if (j.running) poll(); }
+  }).catch(() => { });
 }
 
 /* ---- 留言紀錄 ---- */

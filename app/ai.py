@@ -990,7 +990,7 @@ def resolve_comment_length(length: str) -> str:
 
 
 def _comment_once(post_text: str, author: str, persona: str, keyword: str, avoid: list[str], strict: bool,
-                  length: str = "中") -> str | None:
+                  length: str = "中", info: dict | None = None) -> str | None:
     hint, cap = COMMENT_LENGTH.get(length, COMMENT_LENGTH["中"])
     brand = db.get_setting("brand_persona")
     persona = (persona or "").strip()
@@ -1023,6 +1023,8 @@ def _comment_once(post_text: str, author: str, persona: str, keyword: str, avoid
         prompt += "\n注意：你上一版寫得跟過去的留言太像了，這次換一個完全不同的開頭和說法。\n"
     prompt += "\n最後把留言完整放在 <reply> 和 </reply> 之間。"
     text = _ask(system, prompt, max_tokens=1000)
+    if info is not None:
+        info["check"] = " ".join(_tagged(text, "check"))
     found = _tagged(text, "reply")
     if not found:
         # 策略要求「僅輸出 SKIP」時，模型可能不加標籤
@@ -1054,20 +1056,25 @@ def _unquote(s: str) -> str:
 
 
 def draft_comment(post_text: str, author: str, persona: str, keyword: str,
-                  avoid: list[str] | None = None, length: str = "中") -> str | None:
-    """回傳留言文字；判斷不適合留言、或重寫後仍和舊留言太像時回傳 None。"""
+                  avoid: list[str] | None = None, length: str = "中", info: dict | None = None) -> str | None:
+    """回傳留言文字；判斷不適合留言、或重寫後仍和舊留言太像時回傳 None。
+    傳入 info 會填上 check（AI 的判斷說明）與 reason（沒留言的原因：skip／similar／format）。"""
     avoid = avoid or []
     similar = False
     length = resolve_comment_length(length)
     for _ in range(4):
-        out = _comment_once(post_text, author, persona, keyword, avoid, strict=similar, length=length)
+        out = _comment_once(post_text, author, persona, keyword, avoid, strict=similar, length=length, info=info)
         if out is None:
+            if info is not None:
+                info["reason"] = "skip"
             return None
         if out == FORMAT_ERROR:
             continue
         if not too_similar(out, avoid):
             return out
         similar = True
+    if info is not None:
+        info["reason"] = "similar" if similar else "format"
     return None
 
 

@@ -185,6 +185,8 @@ Each task has:
 
 The AI first checks who wrote the post and why against your reply strategy; posts that break the strategy, are off-topic, sensitive, or business promotion are skipped. After you change the strategy, queued replies are re-checked before sending (ones you edited or approved are left alone). Task cards support run-now, edit, and delete (existing reply records are kept).
 
+To try out a reply strategy first, press **測試留言 (Test replies)** on a task card or in the edit dialog. It searches and drafts exactly like a real patrol and shows what it would reply, what it would skip, and why — **but never sends anything**, queues anything, or marks posts as seen. You can tweak the strategy right there and test again (this uses AI quota).
+
 </details>
 
 <details>
@@ -362,6 +364,7 @@ When reporting an issue, include a screenshot and the relevant part of `data/app
 | `db.py` | SQLite schema, in-place column migrations on startup, settings, logging |
 | `server.py` | All REST endpoints and static file serving |
 | `worker.py` | Background scheduler: auto-post, due posts, patrol, reply queue |
+| `patrol_test.py` | Patrol test: searches and drafts replies, returns results only, never sends |
 | `threads_bot.py` | Threads web automation: login check, search, post, reply, profile URL matching |
 | `cdp.py` | Locating and launching Chrome; DevTools Protocol wrapper (navigate, eval JS, mouse/keyboard, file upload) |
 | `ai.py` | Four AI sources, prompts, model detection, similarity check, usage and quota metering |
@@ -440,6 +443,7 @@ The server listens on `127.0.0.1` only.
 | GET / POST | `/api/tasks` | List or add patrol tasks |
 | PUT / DELETE | `/api/tasks/{id}` | Edit or delete a patrol task |
 | POST | `/api/tasks/{id}/run` | Run a patrol now |
+| GET / POST | `/api/patrol/test` · `/api/patrol/test/stop` | Patrol test progress and results, start, stop (never sends replies) |
 | GET | `/api/comments?status=` | List replies by status |
 | PUT | `/api/comments/{id}` | Edit a reply |
 | POST | `/api/comments/{id}/retry` · `/cancel` · `/redraft` | Approve or retry, cancel, AI rewrite |
