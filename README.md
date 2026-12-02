@@ -45,7 +45,7 @@
 ## Highlights
 
 - **AI auto-posting** — give it topics and a writing style; the AI publishes N posts a day at random times within your chosen hours. Fully automatic, or held for your review first.
-- **Manual scheduling** — write your own post or let the AI draft 1–5 options, attach up to 10 images or videos, then publish now or at a set time.
+- **Manual scheduling** — write your own post or let the AI draft 1–5 options, attach up to 10 images or videos, then publish now, at a set time, or plan several days ahead in one go.
 - **Keyword patrol** — searches Threads for the latest or most relevant posts, filters by like count, lets the AI decide whether a post is worth replying to, and writes the reply.
 - **Send queue** — caps replies per account per hour and spreads them out with random intervals to mimic human pacing.
 - **Full history** — posted items link back to Threads; replies can be reviewed, edited, rewritten by AI, or retried. Every delete asks for confirmation.
@@ -147,6 +147,7 @@ One rule per account:
 - **Community / topic tag** — optional, one per line; one is picked at random when the post is added (shown on the post and editable). The last list is remembered.
 - Attachments: images or videos (mp4 / mov / webm), up to 10.
 - Publish now or at a specific date and time.
+- **排多天 (Plan several days)** — pick a start date, number of days (up to 30), and daily times; fill in each slot's text and attachments (times editable per post), optionally let the AI fill the blank slots from a topic, then schedule them all at once. The computer and app must be running when a post is due.
 - The right side lists pending, scheduled, published, and failed posts with publish-now, edit, and delete actions.
 
 </details>

@@ -876,7 +876,7 @@ R.posts = async () => {
   $('#view').innerHTML = needAccount() + `
   <div class="split">
     <div class="card">
-      <div class="card-h"><h3>${I.edit}寫一篇</h3><button class="btn sm" id="aiHelp">${I.wand}AI 幫我寫</button></div>
+      <div class="card-h"><h3>${I.edit}寫一篇</h3><div class="row"><button class="btn sm" id="planDays" title="一次排好往後幾天的貼文">${I.cal}排多天</button><button class="btn sm" id="aiHelp">${I.wand}AI 幫我寫</button></div></div>
       <div class="stack">
         <div class="field"><label>發文帳號</label><select class="select" id="cAcc">${accountOptions(keepAcc)}</select></div>
         <div class="field"><label>內容</label><textarea class="textarea" id="cText" rows="8" placeholder="想說什麼？">${esc(keepText)}</textarea><div class="counter" id="cCount"></div></div>
@@ -928,6 +928,7 @@ R.posts = async () => {
     toast(at ? '已加入排程' : '已加入，馬上發出'); S.postTab = 'scheduled'; R.posts();
   });
   $('#aiHelp').onclick = aiModal;
+  $('#planDays').onclick = () => planModal(+$('#cAcc').value, $('#cTags').value);
   $('#view').querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.postTab = b.dataset.tab; R.posts(); });
   $('#view').querySelectorAll('[data-pact]').forEach(b => b.onclick = () => postAction(b, b.dataset.pact, +b.dataset.id, posts));
 };
@@ -1006,6 +1007,130 @@ async function postAction(btn, act, id, posts) {
       closeModal(); R[S.view]();
     });
   }
+}
+
+/* 排多天：一次排好往後幾天的貼文。內容放 S.plan，關掉視窗再開還在 */
+const localDate = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const WEEK = '日一二三四五六';
+const atLabel = at => { const d = new Date(at); return isNaN(d) ? '' : `${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）${at.slice(11, 16)}`; };
+
+function planSlots(start, days, times) {
+  const list = [...new Set(times.split(/[,，、\s]+/).filter(Boolean).map(s => {
+    const m = /^(\d{1,2})[:：](\d{2})$/.exec(s);
+    if (!m || +m[1] > 23 || +m[2] > 59) throw new Error(`時間「${s}」格式不對，請寫成 09:00`);
+    return `${pad2(m[1])}:${m[2]}`;
+  }))].sort();
+  if (!list.length) throw new Error('請填每天發文時間，例如 09:00, 20:00');
+  const [y, mo, d] = start.split('-').map(Number);
+  if (!y) throw new Error('請選開始日期');
+  const out = [];
+  for (let i = 0; i < days; i++) for (const t of list) {
+    const at = `${localDate(new Date(y, mo - 1, d + i))}T${t}`;
+    if (new Date(at) > new Date()) out.push(at);  // 今天已經過去的時間不排
+  }
+  if (!out.length) throw new Error('這些時間都已經過去了，請改開始日期或時間');
+  return out;
+}
+
+function planModal(acc, tags) {
+  const pl = S.plan = S.plan || { acc, tags, start: localDate(new Date(Date.now() + 864e5)), days: 3, times: '09:00, 20:00', topic: '', persona: '', length: '中', rows: [] };
+  if (!pl.rows.length) { pl.acc = acc; pl.tags = tags; }
+  modal(`<h2>排多天</h2><div class="stack" id="plRoot">
+    <div class="field"><label>發文帳號</label><select class="select" id="plAcc">${accountOptions(pl.acc)}</select></div>
+    <div class="grid g3">
+      <div class="field"><label>從哪天開始</label><input class="input" type="date" id="plStart" value="${esc(pl.start)}" min="${localDate(new Date())}"></div>
+      <div class="field"><label>連續幾天</label><input class="input" type="number" min="1" max="30" id="plDays" value="${pl.days}"></div>
+      <div class="field"><label>每天發文時間</label><input class="input" id="plTimes" value="${esc(pl.times)}" placeholder="09:00, 20:00"></div>
+    </div>
+    <div class="row end"><span class="faint" style="margin-right:auto">一個時間一篇，用逗號分隔；已寫的內容會保留</span><button class="btn" id="plBuild">${I.cal}排出時段</button></div>
+    <div class="field"><label>發到社群／主題（選填）</label><textarea class="textarea" id="plTags" rows="2" placeholder="一行一個，每篇隨機挑一個">${esc(pl.tags)}</textarea></div>
+    <div class="field"><label>AI 填滿空白的時段（選填）</label><input class="input" id="plTopic" value="${esc(pl.topic)}" placeholder="主題，例如：冬天洗車要注意什麼">
+      ${presetChips(WRITE_PRESETS, '依主題生成')}<textarea class="textarea" id="plPersona" rows="4" placeholder="風格（選填），點上面的範本直接套用，或自己寫">${esc(pl.persona)}</textarea></div>
+    <div class="row between"><div class="seg" id="plLen">${['短', '中', '長'].map(v => `<button data-v="${v}" class="${pl.length === v ? 'on' : ''}">${v}</button>`).join('')}</div><button class="btn" id="plAi">${I.wand}AI 填滿空白</button></div>
+    <div class="list" id="plRows"></div>
+    <div class="notice soft">${I.info}<div>時間到才會發，當時電腦與本程式要開著、排程引擎要運作中。程式沒開而錯過的貼文，下次啟動時會接連補發。</div></div>
+    <div class="row end"><button class="btn ghost" onclick="closeModal()">關閉（保留內容）</button><button class="btn accent" id="plAdd">${I.send}全部加入排程</button></div>
+  </div>`);
+  const root = $('#plRoot');
+  pl.acc = +$('#plAcc').value;  // 原本的帳號可能已刪除
+  const bind = (id, k, num) => $(id).addEventListener('input', e => pl[k] = num ? +e.target.value : e.target.value);
+  bind('#plAcc', 'acc', true); bind('#plStart', 'start'); bind('#plDays', 'days', true); bind('#plTimes', 'times');
+  bind('#plTags', 'tags'); bind('#plTopic', 'topic'); bind('#plPersona', 'persona');
+  bindPresets($('#modal'), WRITE_PRESETS, $('#plPersona'), { kind: 'post', source: () => pl.topic, need: '請先填寫主題' });
+  $('#plPersona').addEventListener('change', e => pl.persona = e.target.value);
+  $('#plLen').querySelectorAll('button').forEach(b => b.onclick = () => { $('#plLen').querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on'); pl.length = b.dataset.v; });
+
+  const draw = () => {
+    if (!root.isConnected) return;
+    $('#plRows').innerHTML = pl.rows.map((r, i) => `<div class="item"><div class="body stack">
+      <div class="row between"><div class="row"><span class="pill info" data-lab="${i}">${esc(atLabel(r.at))}</span><input class="input" type="datetime-local" data-at="${i}" value="${esc(r.at)}" style="width:215px"></div>
+        <button class="btn sm icon danger" data-rmrow="${i}" title="移除這篇">${I.x}</button></div>
+      <div><textarea class="textarea" rows="4" data-text="${i}" placeholder="這個時段要發什麼？留空就不排">${esc(r.text)}</textarea><div class="counter" data-cnt="${i}"></div></div>
+      <div data-pics="${i}"></div></div></div>`).join('');
+    pl.rows.forEach((r, i) => {
+      const q = n => $(`[data-${n}="${i}"]`, root);
+      const count = () => { q('cnt').textContent = `${r.text.trim().length} / 500`; q('cnt').classList.toggle('over', r.text.trim().length > 500); };
+      q('text').oninput = e => { r.text = e.target.value; count(); }; count();
+      q('at').oninput = e => { r.at = e.target.value; q('lab').textContent = atLabel(r.at); };
+      imagePicker(q('pics'), r.images, 10); r.images = q('pics')._imgs;
+      q('rmrow').onclick = () => { pl.rows.splice(i, 1); draw(); };
+    });
+    const n = pl.rows.filter(r => r.text.trim()).length;
+    $('#plAdd').disabled = !pl.rows.length;
+    $('#plAi').disabled = !pl.rows.length || n === pl.rows.length;
+  };
+  $('#plBuild').onclick = e => busy(e.currentTarget, async () => {
+    const slots = planSlots(pl.start, Math.min(30, Math.max(1, Math.round(pl.days) || 1)), pl.times);
+    const has = r => r.text.trim() || r.images.length;
+    const old = pl.rows.filter(has).sort((a, b) => a.at < b.at ? -1 : 1);
+    // 已寫的內容依序放進新時段；放不下的保留原本時間
+    const blank = pl.rows.filter(r => !has(r));
+    const keep = old.slice(slots.length);
+    pl.rows = slots.map((at, i) => Object.assign(old[i] || blank.shift() || { text: '', images: [] }, { at })).concat(keep);
+    draw();
+    if (keep.length) toast(`時段比已寫的內容少，多的 ${keep.length} 篇保留原本時間`);
+  });
+  $('#plAi').onclick = e => busy(e.currentTarget, async () => {
+    if (!pl.topic.trim()) throw new Error('請先填寫主題');
+    const todo = pl.rows.filter(r => !r.text.trim());
+    const opt = { topic: pl.topic, persona: pl.persona, length: pl.length };
+    const btn = $('#plAi'), label = btn.innerHTML;
+    let filled = 0;
+    btn.disabled = true;
+    try {
+      while (todo.length) {
+        btn.innerHTML = `${I.wand}已寫 ${filled} / ${filled + todo.length} 篇`;
+        const avoid = pl.rows.map(r => r.text.trim()).filter(Boolean).slice(-15);
+        const res = await api('POST', '/api/ai/posts', { ...opt, count: Math.min(5, todo.length), avoid });
+        if (!res.items.length) throw new Error('AI 沒有產生內容，請再試一次');
+        for (const text of res.items) {
+          const r = todo.shift();
+          if (!r) break;
+          if (!r.text.trim()) { r.text = text; filled++; }  // 等待期間自己寫了就不覆蓋
+        }
+        draw();
+      }
+      toast(`AI 已寫好 ${filled} 篇，確認後再按「全部加入排程」`);
+    } finally { btn.innerHTML = label; btn.disabled = false; draw(); }
+  });
+  $('#plAdd').onclick = e => busy(e.currentTarget, async () => {
+    if (!pl.acc) throw new Error('請先新增帳號');
+    const items = pl.rows.filter(r => r.text.trim());
+    if (!items.length) throw new Error('還沒有任何內容');
+    for (const r of items) {
+      if (!r.at) throw new Error('有貼文沒有選時間');
+      if (new Date(r.at) <= new Date()) throw new Error(`${atLabel(r.at)} 已經過去，請改時間`);
+      if (r.text.trim().length > 500) throw new Error(`${atLabel(r.at)} 超過 500 字`);
+    }
+    const noText = pl.rows.find(r => !r.text.trim() && r.images.length);
+    if (noText) throw new Error(`${atLabel(noText.at)} 有附件但沒有內容`);
+    await api('POST', '/api/posts', { account_id: pl.acc, tags: pl.tags, items: items.map(r => ({ text: r.text.trim(), images: r.images, scheduled_at: r.at })) });
+    pl.rows = [];
+    localStorage.setItem('postTags', pl.tags);
+    toast(`已加入 ${items.length} 篇排程`);
+    closeModal(); S.postTab = 'scheduled'; refreshState(); R.posts();
+  });
+  draw();
 }
 
 function aiModal() {

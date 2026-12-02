@@ -268,7 +268,7 @@ def get_file(path: str):
 def ai_posts(data: dict = Body(...)):
     try:
         items = ai.write_posts(data.get("topic", ""), data.get("persona", ""),
-                               int(data.get("count", 3)), data.get("length", "中"))
+                               int(data.get("count", 3)), data.get("length", "中"), data.get("avoid") or None)
     except Exception as e:
         _err(e)
     return {"items": items}
