@@ -302,7 +302,7 @@ def plan(data: dict = Body(...)):
 
 @app.put("/api/comments/{cid}")
 def edit_comment(cid: int, data: dict = Body(...)):
-    db.run("UPDATE comments SET draft=? WHERE id=? AND status<>'sending'", ((data.get("draft") or "").strip(), cid))
+    db.run("UPDATE comments SET draft=?, recheck=-1 WHERE id=? AND status<>'sending'", ((data.get("draft") or "").strip(), cid))
     return {"ok": True}
 
 
@@ -383,7 +383,11 @@ def edit_task(tid: int, data: dict = Body(...)):
     if "images" in data:
         data["images"] = _imgs(data["images"])
     keys = [k for k in TASK_FIELDS if k in data]
+    old = db.one("SELECT persona FROM tasks WHERE id=?", (tid,))
     db.run(f"UPDATE tasks SET {','.join(k + '=?' for k in keys)} WHERE id=?", (*[data[k] for k in keys], tid))
+    if old and "persona" in data and (data["persona"] or "") != (old["persona"] or ""):
+        # 策略改了，佇列裡照舊策略寫的留言在送出前重新判斷
+        db.run("UPDATE comments SET recheck=1 WHERE task_id=? AND status='approved' AND recheck=0", (tid,))
     worker.wake.set()
     return {"ok": True}
 
@@ -419,14 +423,14 @@ def approve(cid: int, data: dict = Body(default={})):
         raise HTTPException(404)
     if not (c["draft"] or "").strip():
         raise HTTPException(400, "這則沒有留言內容，請先填寫或按「重寫」")
-    db.run("UPDATE comments SET status='approved', error='' WHERE id=? AND status IN ('pending','failed','skipped','rejected')", (cid,))
+    db.run("UPDATE comments SET status='approved', error='', recheck=-1 WHERE id=? AND status IN ('pending','failed','skipped','rejected')", (cid,))
     worker.wake.set()
     return {"ok": True}
 
 
 @app.post("/api/comments/approve_all")
 def approve_all():
-    db.run("UPDATE comments SET status='approved', error='' WHERE status='pending'")
+    db.run("UPDATE comments SET status='approved', error='', recheck=-1 WHERE status='pending'")
     worker.wake.set()
     return {"ok": True}
 
@@ -449,7 +453,7 @@ def redraft(cid: int):
     except Exception as e:
         _err(e)
     if d:
-        db.run("UPDATE comments SET draft=? WHERE id=?", (d, cid))
+        db.run("UPDATE comments SET draft=?, recheck=0 WHERE id=?", (d, cid))
     return {"draft": d or ""}
 
 

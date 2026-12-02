@@ -288,6 +288,11 @@ def do_queued_comment(aid_filter=None) -> bool:
                                      if last and last["t"] else 0)
         if _next_comment_at.get(aid, 0) > t or sent_last_hour(aid) >= limit:
             continue
+        if c["recheck"] == 1:
+            if ai_paused():
+                continue
+            if not _recheck(c):
+                return True
         db.run("UPDATE comments SET status='sending' WHERE id=?", (c["id"],))
         left = db.one("SELECT COUNT(*) n FROM comments WHERE account_id=? AND status='approved'", (aid,))["n"]
         act("留言中", f"[{_account_name(aid)}] 回覆 @{c['author']}：{_short(c['draft'])}",
@@ -304,6 +309,36 @@ def do_queued_comment(aid_filter=None) -> bool:
         _next_comment_at[aid] = time.time() + (3600 / limit) * random.uniform(0.6, 1.4)
         return True
     return False
+
+
+def _recheck(c: dict) -> bool:
+    """留言策略改過：用新策略重新判斷並重寫，回傳這則現在能不能送。"""
+    aid, name = c["account_id"], _account_name(c["account_id"])
+    t = db.one("SELECT persona, length FROM tasks WHERE id=?", (c["task_id"],))
+    if not t:
+        return True  # 任務已刪除，沒有策略可重新對照，照原留言送出
+    act("留言中", f"[{name}] 策略已修改，重新判斷 @{c['author']} 的貼文")
+    try:
+        avoid = [x for x in recent_comments(aid) if x != c["draft"]]
+        draft = ai.draft_comment(c["post_text"], c["author"], t["persona"] or "", c["keyword"], avoid,
+                                 length=t["length"] or "中")
+    except ai.AILimitError as e:
+        _note_limit(e, name)
+        return False
+    except Exception as e:
+        db.log(f"[{name}] 重新判斷留言失敗，5 分鐘後再試：{e}", "error")
+        _next_comment_at[aid] = time.time() + 300
+        return False
+    now = db.one("SELECT status, recheck FROM comments WHERE id=?", (c["id"],))
+    if not now or now["status"] != "approved" or now["recheck"] != 1:
+        return False  # 判斷期間被取消或人工改過，下一輪照最新狀態處理
+    if not draft:
+        db.run("UPDATE comments SET status='skipped', draft='', recheck=0 WHERE id=?", (c["id"],))
+        db.log(f"[{name}] 依新的留言策略略過 @{c['author']} 的貼文")
+        return False
+    db.run("UPDATE comments SET draft=?, recheck=0 WHERE id=?", (draft, c["id"]))
+    c["draft"] = draft
+    return True
 
 
 def recent_comments(aid: int, n: int = 40) -> list[str]:
@@ -352,9 +387,14 @@ def run_task(task: dict):
             if p["likes"] < task["min_likes"] or len(p["text"]) < 4:
                 continue
             act_step(f"「{kw}」AI 判斷 @{p['author']} 的貼文（第 {fresh} 篇新貼文）· 已寫 {made} / {want} 則")
+            # 海巡一輪可能跑很久，每篇都用最新儲存的策略
+            latest = db.one("SELECT persona, length FROM tasks WHERE id=?", (task["id"],))
+            if not latest:
+                db.run("DELETE FROM seen WHERE account_id=? AND post_url=?", (aid, p["url"]))
+                return  # 任務已被刪除
             try:
-                draft = ai.draft_comment(p["text"], p["author"], task["persona"], kw, recent_comments(aid),
-                                         length=task.get("length") or "中")
+                draft = ai.draft_comment(p["text"], p["author"], latest["persona"] or "", kw, recent_comments(aid),
+                                         length=latest["length"] or "中")
             except ai.AILimitError as e:
                 # 額度用完：這篇下次再處理，任務也改回原本的上次執行時間，恢復後馬上重跑
                 db.run("DELETE FROM seen WHERE account_id=? AND post_url=?", (aid, p["url"]))

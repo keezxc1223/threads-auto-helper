@@ -887,6 +887,12 @@ IDENTITY_RULE = ("\n\n身分規則（最優先）：你的身分、性別、年�
                  "設定裡的禁止事項（例如不用表情符號）一定要遵守。")
 
 
+# 使用者寫的設定優先於程式內建的寫法，避免兩邊衝突時模型自己挑一邊
+STRATEGY_RULE = ("\n\n優先順序：「{label}」和「帳號定位」是帳號主人親自寫的規則，必須逐條遵守。"
+                 "跟前面的寫作規則、後面的任務說明（篇幅、結尾、互動方式等）衝突時，一律以帳號主人的規則為準；"
+                 "只有輸出用的標籤格式以任務說明為準，規則裡說的「只輸出正文」「僅輸出 SKIP」是指標籤裡面的內容。")
+
+
 def _tagged(text: str, tag: str) -> list[str]:
     """只取 <tag>...</tag> 內的文字，避免模型的思考過程混進來。"""
     return [m.strip() for m in re.findall(rf"<{tag}>(.*?)</{tag}>", text, flags=re.S) if m.strip()]
@@ -896,9 +902,12 @@ def write_posts(topic: str, persona: str, count: int = 3, length: str = "中", a
     brand = db.get_setting("brand_persona")
     length_hint = {"短": "每篇 30 字以內", "中": "每篇 60～150 字", "長": "每篇 200～400 字，可分段"}.get(length, "每篇 60～150 字")
     system = (BASE_STYLE + (f"\n\n帳號定位：{brand}" if brand else "") + (f"\n\n本次風格：{persona}" if persona else "")
-              + (IDENTITY_RULE if brand or persona else ""))
-    prompt = (f"主題：{topic}\n\n請寫 {count} 篇彼此角度不同的 Threads 貼文，{length_hint}，每篇不超過 500 字。"
-              "容易引起留言互動（例如結尾拋一個問題），但不要每篇都同一招。\n"
+              + (IDENTITY_RULE + STRATEGY_RULE.format(label="本次風格") if brand or persona else ""))
+    # 有自訂風格時不再要求「結尾拋問題」，那常和使用者的規則相反
+    custom = bool((persona or "").strip())
+    engage = "" if custom else "容易引起留言互動（例如結尾拋一個問題），但不要每篇都同一招。"
+    check = "寫完先逐條對照「本次風格」，有任何一條不符就改到符合再輸出。\n" if custom else ""
+    prompt = (f"主題：{topic}\n\n請寫 {count} 篇彼此角度不同的 Threads 貼文，{length_hint}，每篇不超過 500 字。{engage}\n{check}"
               "每篇貼文完整放在 <post> 和 </post> 之間，標籤外面不要寫任何東西，不要編號、不要標題。")
     if avoid:
         prompt += ("\n\n以下是這個帳號最近發過的文，不要重複類似的開頭、角度或句子：\n"
@@ -984,14 +993,29 @@ def _comment_once(post_text: str, author: str, persona: str, keyword: str, avoid
                   length: str = "中") -> str | None:
     hint, cap = COMMENT_LENGTH.get(length, COMMENT_LENGTH["中"])
     brand = db.get_setting("brand_persona")
+    persona = (persona or "").strip()
+    if persona:
+        cap = max(cap, 300)  # 策略自己寫了篇幅時，不要因為超過介面選的篇幅就整則丟掉
     system = (BASE_STYLE + (f"\n\n帳號定位：{brand}" if brand else "")
-              + f"\n\n留言策略：{persona or '真誠地參與討論，提供有用的看法'}" + IDENTITY_RULE)
+              + f"\n\n留言策略：{persona or '真誠地參與討論，提供有用的看法'}" + IDENTITY_RULE
+              + (STRATEGY_RULE.format(label="留言策略") if brand or persona else ""))
+    rules = ("內容跟主題無關；店家或商業帳號的宣傳、業配、招攬（例如文末附預約方式、LINE、電話、地址、服務項目、價目）；"
+             "政治、喪事、意外災難等敏感話題")
+    if persona:
+        gate = ("先判斷能不能留言，再動筆：\n"
+                "1. 從帳號名稱、內文、文末署名、聯絡方式和 hashtag 判斷作者是誰（一般人、店家、從業者、宣傳帳號）以及這篇的用途。"
+                "內文看似閒聊，但附了店家署名或聯絡方式，就算店家的貼文。\n"
+                "2. 逐條對照「留言策略」的禁止與篩選規則，符合任何一條禁止就跳過；策略要求有疑慮就跳過時，照做。\n"
+                f"3. 策略沒有另外規定時，這些也跳過：{rules}。\n"
+                "策略沒有禁止的一般貼文（提問、求推薦、抱怨、分享經驗）就正常留言。\n"
+                "把判斷寫在 <check> 和 </check> 之間，50 字以內；要跳過就輸出 <reply>SKIP</reply>。\n")
+    else:
+        gate = ("抱怨、提問、求推薦、分享經驗的貼文都是好的留言機會，要回。"
+                f"遇到這些情況才輸出 <reply>SKIP</reply>：{rules}。\n")
     prompt = (f"以下是在 Threads 搜尋「{keyword}」找到的一篇貼文（作者 @{author}）：\n"
               f"<thread_post>\n{post_text[:1500]}\n</thread_post>\n\n"
               f"請寫一則回覆留言：{hint}，要針對這篇貼文的具體內容回應（提到貼文裡的細節），"
-              "讀起來像真人隨手留言。不要放連結，不要硬推銷，不要每次都用問句。\n"
-              "抱怨、提問、求推薦、分享經驗的貼文都是好的留言機會，要回。"
-              "只有在貼文跟主題完全無關，或是政治、喪事、意外災難這類敏感話題時，才輸出 <reply>SKIP</reply>。\n")
+              "讀起來像真人隨手留言。不要放連結，不要硬推銷，不要每次都用問句。\n" + gate)
     if avoid:
         prompt += ("\n這個帳號最近已經留過下面這些留言。新留言絕對不能跟它們重複，"
                    "開頭、句型、用詞、切入角度都要換：\n<past>\n" + "\n".join(f"- {a}" for a in avoid[:30]) + "\n</past>\n")
@@ -1001,9 +1025,10 @@ def _comment_once(post_text: str, author: str, persona: str, keyword: str, avoid
     text = _ask(system, prompt, max_tokens=1000)
     found = _tagged(text, "reply")
     if not found:
-        return FORMAT_ERROR
+        # 策略要求「僅輸出 SKIP」時，模型可能不加標籤
+        return None if re.fullmatch(r"\W*SKIP\W*", text.strip(), flags=re.I) else FORMAT_ERROR
     out = _unquote(found[-1])
-    if not out or out.upper().startswith("SKIP"):
+    if not out or out.strip("`*「」 ").upper().startswith("SKIP"):
         return None
     if len(out) > cap:
         return FORMAT_ERROR

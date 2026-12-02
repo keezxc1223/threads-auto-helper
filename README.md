@@ -183,7 +183,7 @@ Each task has:
 | Mode | **Send automatically**, or **hold for review** (goes to Reply History → Pending review) |
 | Images | Optional; uses the full reply composer to attach them |
 
-The AI first judges whether a post is a good fit (off-topic, sensitive, or pure ads are skipped). Task cards support run-now, edit, and delete (existing reply records are kept).
+The AI first checks who wrote the post and why against your reply strategy; posts that break the strategy, are off-topic, sensitive, or business promotion are skipped. After you change the strategy, queued replies are re-checked before sending (ones you edited or approved are left alone). Task cards support run-now, edit, and delete (existing reply records are kept).
 
 </details>
 
