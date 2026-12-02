@@ -1034,7 +1034,9 @@ function planSlots(start, days, times) {
 
 function planModal(acc, tags) {
   const pl = S.plan = S.plan || { acc, tags, start: localDate(new Date(Date.now() + 864e5)), days: 3, times: '09:00, 20:00', topic: '', persona: '', length: '中', rows: [] };
-  if (!pl.rows.length) { pl.acc = acc; pl.tags = tags; }
+  const has = r => r.text.trim() || r.images.length;
+  if (!pl.rows.some(has)) { pl.rows = []; pl.acc = acc; pl.tags = tags; }
+  if (pl.start < localDate(new Date())) pl.start = localDate(new Date(Date.now() + 864e5));
   modal(`<h2>排多天</h2><div class="stack" id="plRoot">
     <div class="field"><label>發文帳號</label><select class="select" id="plAcc">${accountOptions(pl.acc)}</select></div>
     <div class="grid g3">
@@ -1042,12 +1044,12 @@ function planModal(acc, tags) {
       <div class="field"><label>連續幾天</label><input class="input" type="number" min="1" max="30" id="plDays" value="${pl.days}"></div>
       <div class="field"><label>每天發文時間</label><input class="input" id="plTimes" value="${esc(pl.times)}" placeholder="09:00, 20:00"></div>
     </div>
-    <div class="row end"><span class="faint" style="margin-right:auto">一個時間一篇，用逗號分隔；已寫的內容會保留</span><button class="btn" id="plBuild">${I.cal}排出時段</button></div>
+    <div class="faint">一個時間一篇，用逗號分隔；改了日期或時間，下面的時段會跟著更新，已寫的內容會保留</div>
+    <div class="field"><label>每篇內容（自己輸入，留空的時段不會發）</label><div class="list" id="plRows"></div></div>
     <div class="field"><label>發到社群／主題（選填）</label><textarea class="textarea" id="plTags" rows="2" placeholder="一行一個，每篇隨機挑一個">${esc(pl.tags)}</textarea></div>
-    <div class="field"><label>AI 填滿空白的時段（選填）</label><input class="input" id="plTopic" value="${esc(pl.topic)}" placeholder="主題，例如：冬天洗車要注意什麼">
+    <div class="field"><label>不想自己寫？讓 AI 填滿空白的時段（選填）</label><input class="input" id="plTopic" value="${esc(pl.topic)}" placeholder="主題，例如：冬天洗車要注意什麼">
       ${presetChips(WRITE_PRESETS, '依主題生成')}<textarea class="textarea" id="plPersona" rows="4" placeholder="風格（選填），點上面的範本直接套用，或自己寫">${esc(pl.persona)}</textarea></div>
     <div class="row between"><div class="seg" id="plLen">${['短', '中', '長'].map(v => `<button data-v="${v}" class="${pl.length === v ? 'on' : ''}">${v}</button>`).join('')}</div><button class="btn" id="plAi">${I.wand}AI 填滿空白</button></div>
-    <div class="list" id="plRows"></div>
     <div class="notice soft">${I.info}<div>時間到才會發，當時電腦與本程式要開著、排程引擎要運作中。程式沒開而錯過的貼文，下次啟動時會接連補發。</div></div>
     <div class="row end"><button class="btn ghost" onclick="closeModal()">關閉（保留內容）</button><button class="btn accent" id="plAdd">${I.send}全部加入排程</button></div>
   </div>`);
@@ -1079,9 +1081,8 @@ function planModal(acc, tags) {
     $('#plAdd').disabled = !pl.rows.length;
     $('#plAi').disabled = !pl.rows.length || n === pl.rows.length;
   };
-  $('#plBuild').onclick = e => busy(e.currentTarget, async () => {
+  const build = () => busy(null, async () => {
     const slots = planSlots(pl.start, Math.min(30, Math.max(1, Math.round(pl.days) || 1)), pl.times);
-    const has = r => r.text.trim() || r.images.length;
     // 時間沒變的留在原位；時間不在新時段裡的，依序放進空的時段；放不下的保留原本時間
     const rows = slots.map(at => pl.rows.find(r => r.at === at) || { at, text: '', images: [] });
     const keep = [];
@@ -1134,7 +1135,9 @@ function planModal(acc, tags) {
     toast(`已加入 ${items.length} 篇排程`);
     closeModal(); S.postTab = 'scheduled'; refreshState(); R.posts();
   });
+  ['#plStart', '#plDays', '#plTimes'].forEach(id => $(id).addEventListener('change', build));
   draw();
+  if (!pl.rows.length) build();
 }
 
 function aiModal() {
