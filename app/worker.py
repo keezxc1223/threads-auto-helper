@@ -352,39 +352,72 @@ def split_keywords(text: str) -> list[str]:
     return [k.strip() for k in text.replace("，", ",").replace("\n", ",").split(",") if k.strip()]
 
 
-def run_task(task: dict):
-    aid = task["account_id"]
-    name = _account_name(aid)
-    db.run("UPDATE tasks SET last_run=? WHERE id=?", (db.now(), task["id"]))
+# 還沒留滿、要繼續往更舊的貼文找的海巡：任務 id → {left: 還差幾則, kws: 還沒找完的關鍵字}
+_hunts: dict[int, dict] = {}
+HUNT_SCROLL = 40  # 往下找時每個關鍵字最多捲幾次
+
+
+def _room(aid: int) -> tuple[int, int]:
+    """(佇列還能放幾則, 佇列現在幾則)"""
     queued = db.one("SELECT COUNT(*) n FROM comments WHERE account_id=? AND status IN ('approved','pending')",
                     (aid,))["n"]
-    room = hourly_limit() * 2 - queued
+    return hourly_limit() * 2 - queued, queued
+
+
+def run_task(task: dict, hunt: dict | None = None):
+    """跑一批海巡。沒留滿就記進 _hunts，由 do_due_task 再叫來往下找；
+    分批是為了讓到點貼文與留言佇列能穿插進行。"""
+    aid = task["account_id"]
+    name = _account_name(aid)
+    _hunts.pop(task["id"], None)
+    if not hunt:
+        db.run("UPDATE tasks SET last_run=? WHERE id=?", (db.now(), task["id"]))
+    room, queued = _room(aid)
     if room <= 0:
         db.log(f"[{name}] 還有 {queued} 則留言待送或待審核，這輪海巡先跳過")
         return
-    want = min(task["max_per_run"], room)
+    goal = hunt["left"] if hunt else task["max_per_run"]
+    want = min(goal, room)
     me = (db.one("SELECT username FROM accounts WHERE id=?", (aid,)) or {}).get("username", "")
     keywords = split_keywords(task["keywords"])
+    if hunt:
+        keywords = [k for k in keywords if k in hunt["kws"]]
     random.shuffle(keywords)
+    left_kws = list(keywords)  # 還有貼文可以往下找的關鍵字
     made = 0
-    db.log(f"[{name}] 海巡「{task['name']}」開始")
+    failed = False
+
+    def is_mine(p):
+        return bool(me) and p["author"].lower() == me.lower()
+
+    def is_seen(p):
+        return bool(db.one("SELECT 1 FROM seen WHERE account_id=? AND post_url=?", (aid, p["url"])))
+
+    if not hunt:
+        db.log(f"[{name}] 海巡「{task['name']}」開始")
     act("海巡中", f"[{name}] 任務「{task['name']}」，目標 {want} 則留言")
     for ki, kw in enumerate(keywords, 1):
         if made >= want:
             break
         act_step(f"搜尋「{kw}」（關鍵字 {ki} / {len(keywords)}）· 已寫 {made} / {want} 則")
         try:
-            posts = threads_bot.search(aid, kw, recent=bool(task["recent"]), limit=25)
+            if hunt:
+                posts = threads_bot.search(aid, kw, recent=bool(task["recent"]), limit=25,
+                                           skip=lambda p: is_mine(p) or is_seen(p), max_scroll=HUNT_SCROLL)
+            else:
+                posts = threads_bot.search(aid, kw, recent=bool(task["recent"]), limit=25)
         except Exception as e:
+            left_kws.remove(kw)
+            failed = True
             db.log(f"[{name}] 搜尋「{kw}」失敗：{e}", "error")
             continue
+        if hunt and not posts:
+            left_kws.remove(kw)  # 找到底了
         fresh = 0
         for p in posts:
             if made >= want:
                 break
-            if me and p["author"].lower() == me.lower():
-                continue
-            if db.one("SELECT 1 FROM seen WHERE account_id=? AND post_url=?", (aid, p["url"])):
+            if is_mine(p) or is_seen(p):
                 continue
             db.run("INSERT OR IGNORE INTO seen(account_id,post_url) VALUES(?,?)", (aid, p["url"]))
             fresh += 1
@@ -402,7 +435,10 @@ def run_task(task: dict):
             except ai.AILimitError as e:
                 # 額度用完：這篇下次再處理，任務也改回原本的上次執行時間，恢復後馬上重跑
                 db.run("DELETE FROM seen WHERE account_id=? AND post_url=?", (aid, p["url"]))
-                db.run("UPDATE tasks SET last_run=? WHERE id=?", (task["last_run"], task["id"]))
+                if hunt:
+                    _hunts[task["id"]] = {"left": goal - made, "kws": left_kws}
+                else:
+                    db.run("UPDATE tasks SET last_run=? WHERE id=?", (task["last_run"], task["id"]))
                 _note_limit(e, name)
                 return
             except Exception as e:
@@ -417,9 +453,15 @@ def run_task(task: dict):
                     ("pending" if task.get("mode") == "review" else "approved") if draft else "skipped", db.now()))
             if draft:
                 made += 1
-        db.log(f"[{name}] 「{kw}」掃到 {len(posts)} 篇，新貼文 {fresh} 篇")
+        db.log(f"[{name}] 「{kw}」{'往下找，' if hunt else ''}掃到 {len(posts)} 篇，新貼文 {fresh} 篇")
     where = "待審核" if task.get("mode") == "review" else "送出佇列"
-    db.log(f"[{name}] 海巡「{task['name']}」完成，{made} 則留言進入{where}", "ok")
+    total = task["max_per_run"] - goal + made
+    if made < want and left_kws:
+        _hunts[task["id"]] = {"left": goal - made, "kws": left_kws}
+        db.log(f"[{name}] 海巡「{task['name']}」目前 {total} 則進入{where}，還差 {goal - made} 則，繼續往下找")
+        return
+    tail = "，搜尋結果已找完" if made < want and not failed else ""
+    db.log(f"[{name}] 海巡「{task['name']}」完成，{total} 則留言進入{where}{tail}", "ok")
 
 
 def do_due_task(aid_filter=None) -> bool:
@@ -433,6 +475,12 @@ def do_due_task(aid_filter=None) -> bool:
                 continue
         run_task(t)
         return True
+    # 到期的都跑完了，再繼續還沒留滿的
+    for t in _by_acc("SELECT * FROM tasks WHERE enabled=1", aid_filter, tail=" ORDER BY id"):
+        h = _hunts.get(t["id"])
+        if h and _room(t["account_id"])[0] > 0:
+            run_task(t, h)
+            return True
     return False
 
 

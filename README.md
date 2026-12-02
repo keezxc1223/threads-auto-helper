@@ -180,7 +180,7 @@ Each task has:
 | Reply length | **Short** (1 sentence, ~20 chars), **medium** (1–2 sentences, ~40 chars), **long** (2–4 sentences, 60–120 chars, shares experience or opinion), **by post** (AI picks the length to fit each post — longer for questions and recommendation requests), or **random** (short/medium/long picked per reply) |
 | Minimum likes | Posts below the threshold are skipped |
 | Interval | Minutes between runs |
-| Max per run | Maximum replies per run |
+| Max per run | Maximum replies per run; if not reached, the patrol keeps going to older posts until it is, the search results run out, or the next run starts |
 | Mode | **Send automatically**, or **hold for review** (goes to Reply History → Pending review) |
 | Images | Optional; uses the full reply composer to attach them |
 
@@ -376,7 +376,7 @@ In the default sequential mode, one long-running thread handles every account an
 
 1. **Auto-post rules** — when `next_at` is reached, ask the AI for a post, queue it in `posts` (`pending` in review mode), and pick the next random time.
 2. **Due posts** — publish posts whose `scheduled_at` has passed → match the post on the profile → store its `url`.
-3. **Patrol tasks** — when the interval elapses → search keywords → skip posts in `seen` → AI judges and drafts → queue in `comments`.
+3. **Patrol tasks** — when the interval elapses → search keywords → skip posts in `seen` → AI judges and drafts → queue in `comments`; if short of the target, keep searching deeper in batches, interleaved with the other steps.
 4. **Reply queue** — send `approved` replies within the per-account hourly limit.
 
 Items stuck in `sending` after a crash are restored to their pending state on the next start.

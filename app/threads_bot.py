@@ -173,7 +173,9 @@ def check_login(account_id: int) -> dict:
 
 
 @_locked
-def search(account_id: int, keyword: str, recent: bool = True, limit: int = 20) -> list[dict]:
+def search(account_id: int, keyword: str, recent: bool = True, limit: int = 20,
+           skip=None, max_scroll: int = 12) -> list[dict]:
+    """skip(post) 為真的貼文不算進 limit 也不回傳（用來略過看過的，一路往下找）。"""
     page = _with_page(account_id)
     try:
         url = "https://www.threads.com/search?" + urllib.parse.urlencode({"q": keyword, "serp_type": "default"})
@@ -187,15 +189,20 @@ def search(account_id: int, keyword: str, recent: bool = True, limit: int = 20) 
             if page.click('document.querySelector(\'a[aria-label="最近"]\')'):
                 time.sleep(3.5)
         posts: list[dict] = []
+        known: set[str] = set()
         stale = 0
-        for _ in range(12):
+        for _ in range(max_scroll):
             got = page.eval(JS_EXTRACT_POSTS) or []
-            before = len(posts)
-            known = {p["url"] for p in posts}
-            posts.extend(p for p in got if p["url"] not in known)
+            before = len(known)
+            for p in got:
+                if p["url"] in known:
+                    continue
+                known.add(p["url"])
+                if not (skip and skip(p)):
+                    posts.append(p)
             if len(posts) >= limit:
                 break
-            stale = stale + 1 if len(posts) == before else 0
+            stale = stale + 1 if len(known) == before else 0
             if stale >= 2:
                 break
             page.eval("window.scrollBy(0, window.innerHeight * 1.6)")
