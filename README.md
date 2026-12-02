@@ -53,7 +53,7 @@
 - **Four AI sources** — Claude or ChatGPT via your existing subscription (no extra cost), or a Claude / OpenAI API key.
 - **Duplicate guard** — new text is compared against recent output and rewritten if too similar; patrolled posts are never revisited.
 - **Dashboard console** — dark control-panel UI with live engine status, a 14-day posting/reply chart, a processing pipeline view, and a terminal-style log. Icons and animations are pure SVG.
-- **AI usage & quota** — every AI call is metered. See token usage per day and month, Claude subscription 5-hour / weekly quota utilization, and API rate-limit headroom. When a subscription quota runs out, the other subscription (Claude / ChatGPT) takes over if it is signed in and hands back after the reset; otherwise AI writing and patrols pause until the reset time and then resume on their own.
+- **AI usage & quota** — every AI call is metered. See token usage per day and month, Claude / ChatGPT subscription 5-hour / weekly quota utilization, and API rate-limit headroom. When a subscription quota runs out, the other subscription (Claude / ChatGPT) takes over if it is signed in and hands back after the reset; otherwise AI writing and patrols pause until the reset time and then resume on their own.
 - **Local-first** — accounts, posts, replies, and keys live in `data/` on your machine. Nothing goes through a third-party server, except prompts sent to the AI provider you pick.
 
 ---
@@ -211,7 +211,7 @@ Opens on **Sent** by default.
   | Source | Quota shown |
   | --- | --- |
   | Claude subscription | 5-hour and weekly quota utilization with reset times, plus the API-equivalent cost this month (for reference only; the subscription isn't billed extra) |
-  | ChatGPT subscription | 5-hour and weekly utilization read from your most recent interactive Codex session (Codex doesn't report quota in non-interactive mode) |
+  | ChatGPT subscription | Live 5-hour and weekly utilization with reset times, queried through the Codex CLI, plus this month's cost estimated at API list prices (for reference only; the subscription isn't billed extra) |
   | Claude / OpenAI API key | Per-minute rate-limit headroom from response headers. Prepaid balance isn't exposed to API keys; check the provider's billing page |
 
 - **Hourly reply limit** — per account, default 6.
@@ -296,7 +296,7 @@ Threads detects bot-like behavior. Built-in safeguards:
 | Published but no link | Use **Backfill links** under Post History → Published. If the username is missing, run **Check login** first |
 | AI test fails | Subscription: make sure the CLI is installed and signed in. API: make sure the key is valid and funded |
 | Log says the quota is used up and gives a resume time | Your subscription's 5-hour or weekly quota ran out. Nothing to do: AI writing and patrols pause until the reset and then continue; scheduled posts and queued replies still go out |
-| Usage card shows no quota | Make one AI call first (press **Test AI**). For ChatGPT, open `codex` interactively and send any message once |
+| Usage card shows no quota | Make one AI call first (press **Test AI**). For ChatGPT, make sure you're signed in and the Codex CLI is up to date |
 | Replies keep failing | The post may be deleted or replies restricted, or the account is limited. Lower the hourly limit and pause for a while |
 | AI keeps skipping posts | Keywords too broad or reply strategy too strict. Adjust them |
 | No window appears | Check `data/app.log`, or run `python main.py` in a console to see the error |
@@ -382,7 +382,7 @@ Items stuck in `sending` after a crash are restored to their pending state on th
 | Source | How usage is captured |
 | --- | --- |
 | Claude Code CLI | `claude -p --output-format stream-json --verbose`: the `result` event gives tokens and `total_cost_usd`; the `rate_limit_event` gives `five_hour` / `seven_day` utilization |
-| Codex CLI | `codex exec --json`: the `turn.completed` event gives tokens. Quota is read (read-only) from the newest `rate_limits` entry in `~/.codex/sessions` |
+| Codex CLI | `codex exec --json`: the `turn.completed` event gives tokens. Equivalent cost is estimated at API list prices. Quota is queried live via `account/rateLimits/read` on `codex app-server` (cached 60 s), falling back to unexpired `rate_limits` in `~/.codex/sessions` |
 | Claude API | `with_raw_response`: `usage` plus `anthropic-ratelimit-*` headers |
 | OpenAI API | `with_raw_response`: `usage` plus `x-ratelimit-*` headers |
 

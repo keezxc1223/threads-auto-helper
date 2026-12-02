@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 from datetime import datetime, timedelta
@@ -209,8 +210,79 @@ def _header_windows(headers, pairs: list[tuple[str, str, str]]) -> list:
     return out
 
 
+_codex_lim = {"at": 0.0, "data": None}
+_codex_lim_lock = threading.Lock()
+
+
+def _codex_live_limits() -> dict | None:
+    """用官方 Codex CLI 的 app-server 查目前額度（唯讀，不消耗額度）；查不到回傳 None。"""
+    exe = _cli("codex")
+    if not exe:
+        return None
+    try:
+        p = subprocess.Popen([exe, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, cwd=WORK_DIR, creationflags=NO_WINDOW)
+    except OSError:
+        return None
+
+    def kill():  # codex.cmd 底下還有 node／codex.exe，要連子程序一起結束
+        try:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True, creationflags=NO_WINDOW)
+            else:
+                p.kill()
+        except OSError:
+            pass
+
+    timer = threading.Timer(12, kill)
+    timer.start()
+    rl = None
+    try:
+        for msg in ({"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "threads-helper", "version": "1.0"}}},
+                    {"method": "initialized"}, {"id": 2, "method": "account/rateLimits/read"}):
+            p.stdin.write((json.dumps(msg) + "\n").encode())
+        p.stdin.flush()
+        for line in p.stdout:
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            if ev.get("id") == 2:
+                rl = (ev.get("result") or {}).get("rateLimits")
+                break
+    except OSError:
+        pass
+    finally:
+        timer.cancel()
+        try:
+            p.stdin.close()  # 關掉 stdin，app-server 會自己結束
+        except OSError:
+            pass
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            kill()
+        p.stdout.close()
+    wins = []
+    for k in ("primary", "secondary"):
+        w = (rl or {}).get(k)
+        if isinstance(w, dict) and w.get("usedPercent") is not None:
+            wins.append({"key": k, "label": _win_label(int(w.get("windowDurationMins") or 0)),
+                         "used": float(w["usedPercent"]), "resets_at": w.get("resetsAt")})
+    return {"windows": wins, "at": db.now(), "source": "Codex 即時查詢"} if wins else None
+
+
 def codex_limits() -> dict | None:
-    """Codex exec 不回報額度，改讀使用者最近一次互動對話紀錄裡的 rate_limits（唯讀）。"""
+    """Codex 額度：即時查詢（快取 60 秒），查不到才退回最近一次互動對話的紀錄。"""
+    with _codex_lim_lock:
+        if not _codex_lim["at"] or time.monotonic() - _codex_lim["at"] > 60:
+            _codex_lim["data"] = _codex_live_limits() or _codex_session_limits()
+            _codex_lim["at"] = time.monotonic()
+        return _codex_lim["data"]
+
+
+def _codex_session_limits() -> dict | None:
+    """備援：讀最近一次互動對話紀錄裡的 rate_limits（唯讀）。已過重置時間的舊資料不採用，否則會誤顯示 0%。"""
     home = os.environ.get("CODEX_HOME") or os.path.join(os.path.expanduser("~"), ".codex")
     root = os.path.join(home, "sessions")
     if not os.path.isdir(root):
@@ -236,7 +308,7 @@ def codex_limits() -> dict | None:
             wins = []
             for k in ("primary", "secondary"):
                 w = rl.get(k)
-                if isinstance(w, dict) and w.get("used_percent") is not None:
+                if isinstance(w, dict) and w.get("used_percent") is not None and (w.get("resets_at") or 0) > time.time():
                     wins.append({"key": k, "label": _win_label(int(w.get("window_minutes") or 0)),
                                  "used": float(w["used_percent"]), "resets_at": w.get("resets_at")})
             if wins:
@@ -247,6 +319,23 @@ def codex_limits() -> dict | None:
                     ts = ts[:19].replace("T", " ")
                 return {"windows": wins, "at": ts, "source": "Codex 最近一次互動對話"}
     return None
+
+
+# OpenAI API 牌價（美元／百萬 token）：輸入、快取輸入、輸出。只用來估 Codex 的等值費用，2026-12-02 查自官方價目頁
+OPENAI_PRICES = {
+    "gpt-6.2-astra": (8, 0.4, 40), "gpt-6.2-sol": (2, 0.1, 10), "gpt-6.1-sol": (2, 0.1, 10), "gpt-6.1-terra": (1, 0.05, 5),
+    "gpt-6-astra": (10, 1, 50), "gpt-6-sol": (2, 0.2, 10), "gpt-6-luna": (0.1, 0.01, 0.5),
+    "gpt-5.6-sol": (5, 0.5, 30), "gpt-5.6-terra": (2, 0.2, 12), "gpt-5.6-luna": (0.2, 0.02, 1.2),
+}
+
+
+def _codex_cost(model: str, usage: dict) -> float:
+    """依 API 牌價估等值費用；沒有牌價的模型回傳 0。"""
+    price = OPENAI_PRICES.get(model)
+    if not price:
+        return 0.0
+    inp, cached = usage.get("input_tokens") or 0, usage.get("cached_input_tokens") or 0
+    return (max(0, inp - cached) * price[0] + cached * price[1] + (usage.get("output_tokens") or 0) * price[2]) / 1e6
 
 
 # ---------- 訂閱登入（CLI） ----------
@@ -402,9 +491,10 @@ def _ask_codex_cli(system: str, prompt: str) -> str:
             usage = ev.get("usage") or {}
         elif ev.get("type") in ("error", "turn.failed"):
             ev_err = ev.get("message") or (ev.get("error") or {}).get("message") or ev_err
-    _record("codex_cli", model, usage.get("input_tokens") or 0,
-            (usage.get("output_tokens") or 0) + (usage.get("reasoning_output_tokens") or 0), 0,
-            r.returncode == 0 and bool(out))
+    used_model = model or _codex_default([])
+    # output_tokens 已包含推理 token，不可再加 reasoning_output_tokens
+    _record("codex_cli", used_model, usage.get("input_tokens") or 0, usage.get("output_tokens") or 0,
+            _codex_cost(used_model, usage), r.returncode == 0 and bool(out))
     if r.returncode != 0 or not out:
         err = (r.stderr.decode("utf-8", "replace").strip() + " " + ev_err).strip()
         if _looks_like_limit(err):

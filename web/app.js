@@ -356,7 +356,7 @@ const BILLING = {
 };
 const NO_LIMITS = {
   claude_cli: '下一次呼叫 AI 後，這裡會顯示 Claude 訂閱的 5 小時與每週額度使用率。',
-  codex_cli: 'Codex 只在互動模式記錄額度。在終端機執行一次 codex 並送出任一訊息，這裡就會讀到最新的 5 小時與每週使用率。',
+  codex_cli: '暫時查不到 Codex 額度，請確認 ChatGPT 已登入、Codex CLI 是最新版，稍後再重新整理。',
   claude_api: '下一次呼叫 AI 後會顯示每分鐘速率限制的剩餘量。',
   openai_api: '下一次呼叫 AI 後會顯示每分鐘速率限制的剩餘量。',
 };
@@ -383,7 +383,7 @@ function drawUsage(el, u) {
   if (!el || !u) return;
   const lim = u.limits, bill = BILLING[u.provider];
   const ser = u.series || [], maxT = Math.max(1, ...ser.map(d => d.tokens));
-  const isCost = u.provider === 'claude_cli';
+  const isCost = u.provider.endsWith('_cli');
   el.innerHTML = `<div class="card-h"><h3>${I.gauge}AI 用量與額度</h3><span class="pill plain">${esc(u.provider_name)}</span></div>
     ${lim && lim.windows && lim.windows.length
       ? `<div class="gauges">${lim.windows.map(gauge).join('')}</div>
@@ -393,7 +393,7 @@ function drawUsage(el, u) {
       <div><small>今日呼叫</small><b>${u.today.calls}</b>${u.today.errors ? `<em>${u.today.errors} 次失敗</em>` : ''}</div>
       <div><small>今日 token</small><b>${fmtN(u.today.inp + u.today.out)}</b><em>入 ${fmtN(u.today.inp)} / 出 ${fmtN(u.today.out)}</em></div>
       <div><small>本月 token</small><b>${fmtN(u.month.inp + u.month.out)}</b><em>${u.month.calls} 次呼叫</em></div>
-      ${isCost ? `<div><small>本月等值費用</small><b>$${(+u.month.cost).toFixed(2)}</b><em>僅供參考</em></div>` : ''}
+      ${isCost ? `<div><small>本月等值費用</small><b>$${(+u.month.cost).toFixed(2)}</b><em>${u.provider === 'codex_cli' ? '依 API 牌價估算' : '僅供參考'}</em></div>` : ''}
     </div>
     <div class="ubars" title="最近 14 天每日 token">${ser.map(d => `<i style="height:${Math.max(2, d.tokens / maxT * 100)}%" title="${d.date}：${fmtN(d.tokens)} token，${d.calls} 次"></i>`).join('')}</div>
     <div class="row between faint" style="margin-top:4px"><span>${ser[0] ? ser[0].date.slice(5).replace('-', '/') : ''}</span><span>每日 token</span><span>今天</span></div>

@@ -50,7 +50,7 @@
 - **四種 AI 來源**：Claude 或 ChatGPT 訂閱登入（不另外計費），或 Claude／OpenAI API Key。
 - **防重複**：AI 寫的內容會和近期內容比相似度，太像就重寫；海巡看過的貼文不會再看。
 - **控制台介面**：深色儀表板，即時顯示引擎狀態、14 天發文／留言趨勢、處理管線與執行紀錄。
-- **AI 用量與額度**：記錄每次 AI 呼叫的 token 用量；Claude 訂閱可看到 5 小時與每週額度使用率，API Key 可看到速率限制剩餘量。訂閱額度用完時，若另一個訂閱（Claude／ChatGPT）也有登入就自動改用它，重置後換回；沒有可接手的就暫停 AI 寫文與海巡，到重置時間自動繼續。
+- **AI 用量與額度**：記錄每次 AI 呼叫的 token 用量；Claude／ChatGPT 訂閱可看到 5 小時與每週額度使用率，API Key 可看到速率限制剩餘量。訂閱額度用完時，若另一個訂閱（Claude／ChatGPT）也有登入就自動改用它，重置後換回；沒有可接手的就暫停 AI 寫文與海巡，到重置時間自動繼續。
 - **資料全在本機**：帳號、貼文、留言、金鑰都存在 `data/`，不經過任何第三方伺服器（只有 AI 寫文時會把提示詞送到你選的 AI 服務）。
 
 ---
@@ -208,7 +208,7 @@ AI 會先判斷貼文適不適合留言（例如不相關、敏感或純廣告�
   | 來源 | 顯示的額度 |
   |---|---|
   | Claude 訂閱登入 | 5 小時、每週額度使用率與重置時間，另附本月等值 API 費用（僅供參考，訂閱不另計費） |
-  | ChatGPT 訂閱登入 | 讀取你最近一次在 Codex 互動模式留下的 5 小時、每週使用率（自動執行時 Codex 不回報額度） |
+  | ChatGPT 訂閱登入 | 透過 Codex CLI 即時查詢 5 小時、每週使用率與重置時間，另附依 API 牌價估算的本月等值費用（僅供參考，訂閱不另計費） |
   | Claude／OpenAI API Key | 每分鐘速率限制剩餘量；帳戶儲值餘額官方沒有開放金鑰查詢，請到官方後台查看 |
 
 - **每小時留言上限**：每個帳號分開計算，預設 6 則。
@@ -293,7 +293,7 @@ Threads 會偵測機器人行為。程式內建以下保護：
 | 發文成功但沒有連結 | 到「發文紀錄 → 已發佈」按「補上連結」；提示抓不到使用者名稱時，先到「帳號」按「檢查登入」 |
 | AI 測試失敗 | 訂閱登入：確認 CLI 已安裝並登入；API：確認金鑰正確且有額度 |
 | 紀錄出現「額度已用完，預計幾點恢復」 | 訂閱的 5 小時或每週額度用完了。不用處理，AI 寫文與海巡會暫停到重置時間自動繼續，排好的貼文與留言照常送出 |
-| 用量卡片沒有顯示額度 | 先呼叫一次 AI（按「測試 AI」）。ChatGPT 訂閱要在終端機開一次 `codex` 並送出任一訊息 |
+| 用量卡片沒有顯示額度 | 先呼叫一次 AI（按「測試 AI」）。ChatGPT 訂閱請確認已登入、Codex CLI 是最新版 |
 | 留言一直「失敗」 | 貼文可能已刪除或限制回覆，或帳號被限制。先降低每小時上限、暫停一段時間 |
 | AI 一直判斷「不適合留言」 | 關鍵字太廣或風格描述太嚴格。調整關鍵字或留言風格 |
 | 視窗沒出現 | 查看 `data/app.log`；也可以用 `python main.py` 在主控台執行看錯誤訊息 |
@@ -379,7 +379,7 @@ Threads 會偵測機器人行為。程式內建以下保護：
 | 來源 | 取得方式 |
 | --- | --- |
 | Claude Code CLI | `claude -p --output-format stream-json --verbose`：`result` 事件有 token 與 `total_cost_usd`，`rate_limit_event` 有 `five_hour`／`seven_day` 使用率 |
-| Codex CLI | `codex exec --json`：`turn.completed` 事件有 token；額度唯讀讀取 `~/.codex/sessions` 裡最新一筆 `rate_limits` |
+| Codex CLI | `codex exec --json`：`turn.completed` 事件有 token；等值費用依 API 牌價估算；額度用 `codex app-server` 的 `account/rateLimits/read` 即時查詢（快取 60 秒），查不到才讀 `~/.codex/sessions` 裡未過期的 `rate_limits` |
 | Claude API | `with_raw_response`：`usage` 與 `anthropic-ratelimit-*` 標頭 |
 | OpenAI API | `with_raw_response`：`usage` 與 `x-ratelimit-*` 標頭 |
 
