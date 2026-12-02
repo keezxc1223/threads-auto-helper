@@ -1082,11 +1082,15 @@ function planModal(acc, tags) {
   $('#plBuild').onclick = e => busy(e.currentTarget, async () => {
     const slots = planSlots(pl.start, Math.min(30, Math.max(1, Math.round(pl.days) || 1)), pl.times);
     const has = r => r.text.trim() || r.images.length;
-    const old = pl.rows.filter(has).sort((a, b) => a.at < b.at ? -1 : 1);
-    // 已寫的內容依序放進新時段；放不下的保留原本時間
-    const blank = pl.rows.filter(r => !has(r));
-    const keep = old.slice(slots.length);
-    pl.rows = slots.map((at, i) => Object.assign(old[i] || blank.shift() || { text: '', images: [] }, { at })).concat(keep);
+    // 時間沒變的留在原位；時間不在新時段裡的，依序放進空的時段；放不下的保留原本時間
+    const rows = slots.map(at => pl.rows.find(r => r.at === at) || { at, text: '', images: [] });
+    const keep = [];
+    pl.rows.filter(r => has(r) && !rows.includes(r)).sort((a, b) => a.at < b.at ? -1 : 1).forEach(r => {
+      const k = rows.findIndex(x => !has(x));
+      if (k < 0) return keep.push(r);
+      r.at = rows[k].at; rows[k] = r;
+    });
+    pl.rows = rows.concat(keep);
     draw();
     if (keep.length) toast(`時段比已寫的內容少，多的 ${keep.length} 篇保留原本時間`);
   });
