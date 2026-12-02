@@ -48,6 +48,8 @@
 - **Manual scheduling** — write your own post or let the AI draft 1–5 options, attach up to 10 images plus one video, then publish now, at a set time, or plan several days ahead in one go.
 - **Keyword patrol** — searches Threads for the latest or most relevant posts, filters by like count, lets the AI decide whether a post is worth replying to, and writes the reply.
 - **Send queue** — caps replies per account per hour and spreads them out with random intervals to mimic human pacing.
+- **Images and video** — auto-posts, manual posts, multi-day plans, and patrol replies can all carry images plus one video.
+- **Confirmed sending** — posts and replies stay on the page until Threads accepts them, including video upload and transcoding; failures show the reason.
 - **Full history** — posted items link back to Threads; replies can be reviewed, edited, rewritten by AI, or retried. Every delete asks for confirmation.
 - **Multi-account** — each account runs in its own Chrome profile. Log in once and it stays logged in, with no cookie overlap.
 - **Four AI sources** — Claude or ChatGPT via your existing subscription (no extra cost), or a Claude / OpenAI API key.
@@ -295,6 +297,9 @@ Threads detects bot-like behavior. Built-in safeguards:
 | "Chrome or Edge not found" | Install Google Chrome |
 | Account keeps showing "not logged in" | Log in inside the window opened by **Open browser to log in**, not your normal Chrome, then press **Check login** |
 | "Couldn't find the New thread button" | The page hadn't finished loading, or Threads changed its UI. Check `data/app.log` and the selectors in `app/threads_bot.py` |
+| "Threads 拒絕發佈" (rejected), "發佈失敗" (publish failed), or "附件上傳失敗" (attachment upload failed) | The account may be restricted, or the connection dropped. Check the account's browser before retrying |
+| "沒有在時間內完成發佈" / "沒有在時間內處理完" (timed out) | Slow network or large video. Check the account's browser to see whether it posted, to avoid duplicates |
+| "附加的影片檔案不見了" (video file missing) | The video was removed from `data/uploads/`. Select it again |
 | "Composer didn't close after sending" | Slow network or large attachment. Check the account's browser to see whether it posted |
 | "影片沒有加進撰寫視窗" (video not added to composer) | Threads rejected the video (too long, extreme aspect ratio, or unsupported format). Try another one or convert it to mp4 |
 | Published but no link | Use **Backfill links** under Post History → Published. If the username is missing, run **Check login** first |
@@ -367,7 +372,7 @@ When reporting an issue, include a screenshot and the relevant part of `data/app
 | `server.py` | All REST endpoints and static file serving |
 | `worker.py` | Background scheduler: auto-post, due posts, patrol, reply queue |
 | `patrol_test.py` | Patrol test: searches and drafts replies, returns results only, never sends |
-| `threads_bot.py` | Threads web automation: login check, search, post, reply, profile URL matching |
+| `threads_bot.py` | Threads web automation: login check, search, post, reply, attachment upload and send confirmation, profile URL matching |
 | `cdp.py` | Locating and launching Chrome; DevTools Protocol wrapper (navigate, eval JS, mouse/keyboard, file upload) |
 | `ai.py` | Four AI sources, prompts, model detection, similarity check, usage and quota metering |
 
@@ -405,7 +410,7 @@ Selectors were verified on 2026-11-27 and are documented at the top of `threads_
 | Reply box | `[contenteditable][role="textbox"]` whose `aria-placeholder` starts with "回覆" |
 | Send reply | The button in the same block whose svg `<title>` is "回覆" |
 | Reply with images / video | `[aria-label="展開撰寫工具"]` opens the full composer |
-| Confirm sent | Watches the `/rupload_igvideo/` and `/api/v1/media/configure_text_*` requests |
+| Confirm sent | Watches the `/rupload_igvideo/`, `/rupload_igphoto/` and `/api/v1/media/configure_text_*` requests (202 means transcoding; the site retries by itself) |
 
 ### Database (`data/threads.db`)
 
@@ -439,7 +444,7 @@ The server listens on `127.0.0.1` only.
 | PUT / DELETE | `/api/posts/{id}` | Edit or delete a post |
 | POST | `/api/posts/{id}/now` | Publish now (also retry / approve) |
 | POST | `/api/posts/find_urls` | Backfill links for published posts |
-| POST | `/api/upload` · GET `/api/file` | Upload or read attachments |
+| POST | `/api/upload` · GET `/api/file` | Upload (`?name=filename`, raw file as the request body, `Content-Type: application/octet-stream`) or read attachments |
 | POST | `/api/ai/posts` | Generate posts with AI |
 | POST | `/api/schedule/plan` | Generate schedule times |
 | GET / PUT | `/api/autopost` · `/api/autopost/{account_id}` | Auto-post rules |

@@ -45,6 +45,8 @@
 - **手動排程**：自己寫或請 AI 一次產生 1～5 篇讓你挑，可附圖片（最多 10 張）和 1 部影片，立即發、指定時間發，或用「排多天」一次排好往後幾天。
 - **關鍵字海巡**：搜尋最新或最相關的貼文，依讚數門檻篩選；AI 先判斷適不適合留言，適合才寫。
 - **送出佇列**：每個帳號每小時最多 N 則留言，間隔自動隨機分散，模擬真人節奏。
+- **圖片與影片**：自動發文、手動排程、「排多天」、海巡留言都能附圖片和 1 部影片。
+- **確認送出**：發文與留言都等 Threads 回覆收下才離開頁面，影片會等上傳與轉檔；失敗會寫明原因。
 - **完整紀錄**：發文紀錄附 Threads 貼文連結，留言紀錄可審核、修改、AI 重寫、重試；刪除前都會二次確認。
 - **多帳號**：每個帳號一個獨立的 Chrome 設定檔，登入一次就會記住，cookie 互不干擾。
 - **四種 AI 來源**：Claude 或 ChatGPT 訂閱登入（不另外計費），或 Claude／OpenAI API Key。
@@ -292,6 +294,9 @@ Threads 會偵測機器人行為。程式內建以下保護：
 | 「找不到 Chrome 或 Edge」 | 安裝 Google Chrome |
 | 帳號一直顯示未登入 | 要在「開啟瀏覽器登入」跳出的**那個視窗**登入，不是平常的 Chrome；登入後再按「檢查登入」 |
 | 「找不到『新串文』按鈕」 | 頁面還沒載入完，或 Threads 改版。查看 `data/app.log`，並確認 `app/threads_bot.py` 的選擇器 |
+| 「Threads 拒絕發佈」「發佈失敗」「附件上傳失敗」 | 帳號可能被限制，或網路中斷。先到該帳號的瀏覽器確認有沒有發出，再決定要不要重送 |
+| 「沒有在時間內完成發佈」「沒有在時間內處理完」 | 網路慢或影片太大，到該帳號的瀏覽器確認是否已發出，避免重複發 |
+| 「附加的影片檔案不見了」 | `data/uploads/` 裡的影片被刪除或移走，重新選擇影片 |
 | 「送出後視窗沒有關閉」 | 網路慢或附件太大，到該帳號的瀏覽器確認是否已發出 |
 | 「影片沒有加進撰寫視窗」 | Threads 不接受這部影片（太長、比例太極端或格式不支援），換一部或轉成 mp4 再試 |
 | 發文成功但沒有連結 | 到「發文紀錄 → 已發佈」按「補上連結」；提示抓不到使用者名稱時，先到「帳號」按「檢查登入」 |
@@ -364,7 +369,7 @@ Threads 會偵測機器人行為。程式內建以下保護：
 | `server.py` | 所有 REST API 與靜態檔服務 |
 | `worker.py` | 背景排程：自動發文、到點發文、海巡、留言佇列 |
 | `patrol_test.py` | 海巡測試：搜尋並試寫留言，只回傳結果、不送出 |
-| `threads_bot.py` | Threads 網頁操作：登入檢查、搜尋、發文、回覆、個人頁比對貼文網址 |
+| `threads_bot.py` | Threads 網頁操作：登入檢查、搜尋、發文、回覆、附件上傳與送出確認、個人頁比對貼文網址 |
 | `cdp.py` | 尋找與啟動 Chrome、DevTools Protocol 封裝（導覽、執行 JS、滑鼠鍵盤事件、上傳檔案） |
 | `ai.py` | 四種 AI 來源整合、提示詞、模型清單偵測、相似度檢查、用量與額度記錄 |
 
@@ -402,7 +407,7 @@ Threads 會偵測機器人行為。程式內建以下保護：
 | 回覆框 | `[contenteditable][role="textbox"]`，`aria-placeholder` 以「回覆」開頭 |
 | 回覆送出 | 同區塊內 svg `<title>` 為「回覆」的按鈕 |
 | 附圖／影片回覆 | `[aria-label="展開撰寫工具"]` 開完整視窗 |
-| 確認送出 | 監看 `/rupload_igvideo/` 與 `/api/v1/media/configure_text_*` 請求 |
+| 確認送出 | 監看 `/rupload_igvideo/`、`/rupload_igphoto/` 與 `/api/v1/media/configure_text_*` 請求（202 為轉檔中，網站會自己重試） |
 
 ### 資料庫結構（`data/threads.db`）
 
@@ -436,7 +441,7 @@ Threads 會偵測機器人行為。程式內建以下保護：
 | PUT / DELETE | `/api/posts/{id}` | 編輯或刪除貼文 |
 | POST | `/api/posts/{id}/now` | 立即發出（或重試、核准） |
 | POST | `/api/posts/find_urls` | 替沒有連結的已發佈貼文補上網址 |
-| POST | `/api/upload` · GET `/api/file` | 上傳或讀取附件 |
+| POST | `/api/upload` · GET `/api/file` | 上傳附件（`?name=檔名`，檔案放在請求本文，`Content-Type: application/octet-stream`）或讀取附件 |
 | POST | `/api/ai/posts` | AI 產生貼文 |
 | POST | `/api/schedule/plan` | 產生排程時間 |
 | GET / PUT | `/api/autopost` · `/api/autopost/{account_id}` | 自動發文規則 |
