@@ -1225,7 +1225,7 @@ function taskModal(t) {
       <span class="hint">短的像隨手回應；長的會分享經驗或看法。「依貼文內容」讓 AI 看貼文決定長短（提問、求推薦會回長一點）；「隨機」每則從短中長隨機挑</span></div>
     <div class="grid g3">
       <div class="field"><label>每幾分鐘執行</label><input class="input" type="number" min="10" id="tInt" value="${t.interval_min}"></div>
-      <div class="field"><label>每輪最多留言</label><input class="input" type="number" min="1" max="30" id="tMax" value="${t.max_per_run}"><span class="hint">沒留滿會繼續往更舊的貼文找</span></div>
+      <div class="field"><label>每輪最多留言</label><input class="input" type="number" min="1" max="30" id="tMax" value="${t.max_per_run}"></div>
       <div class="field"><label>最低讚數</label><input class="input" type="number" min="0" id="tLikes" value="${t.min_likes}"></div>
     </div>
     <div class="field"><label>留言附加圖片（最多 5 張，每則留言都會附上）</label><div id="tImgs"></div>
