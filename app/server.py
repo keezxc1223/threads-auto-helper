@@ -1,10 +1,9 @@
-import base64
 import json
 import os
 import uuid
 from datetime import datetime, timedelta
 
-from fastapi import Body, FastAPI, HTTPException
+from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -244,15 +243,26 @@ def del_post(pid: int):
 
 
 @app.post("/api/upload")
-def upload(data: dict = Body(...)):
-    """data: {name, data(base64)}"""
-    ext = os.path.splitext(data.get("name", ""))[1].lower() or ".jpg"
+async def upload(request: Request, name: str = ""):
+    """檔案內容直接放在請求本文，邊收邊寫檔（影片可能很大，不能整個讀進記憶體）。"""
+    if request.headers.get("content-type") != "application/octet-stream":
+        _err(ValueError("上傳格式不正確"))  # 這個類型跨網站要先問過，避免其他網頁亂塞檔案
+    ext = os.path.splitext(name)[1].lower() or ".jpg"
     if ext not in (".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov", ".webm", ".avif"):
         _err(ValueError("只支援圖片或影片"))
-    raw = data["data"].split(",", 1)[-1]
     path = os.path.join(db.UPLOAD_DIR, uuid.uuid4().hex + ext)
-    with open(path, "wb") as f:
-        f.write(base64.b64decode(raw))
+    try:
+        with open(path, "wb") as f:
+            async for chunk in request.stream():
+                f.write(chunk)
+        if not os.path.getsize(path):
+            raise ValueError("檔案是空的")
+    except BaseException as e:
+        if os.path.exists(path):
+            os.remove(path)
+        if isinstance(e, (ValueError, OSError)):
+            _err(e)
+        raise
     return {"path": path}
 
 
@@ -311,13 +321,15 @@ AUTO_FIELDS = ["enabled", "topics", "tags", "persona", "per_day", "start_hour", 
 
 
 def _imgs(v) -> str:
-    """圖片清單存成 JSON，最多 5 張。"""
+    """附件清單存成 JSON，最多 5 張圖片加 1 部影片。"""
     if isinstance(v, str):
         try:
             v = json.loads(v or "[]")
         except ValueError:
             v = []
-    return json.dumps([str(x) for x in (v or [])][:5], ensure_ascii=False)
+    v = [str(x) for x in (v or [])]
+    videos = [x for x in v if x.lower().endswith(threads_bot.VIDEO_EXT)]
+    return json.dumps([x for x in v if x not in videos][:5] + videos[:1], ensure_ascii=False)
 
 
 @app.get("/api/autopost")

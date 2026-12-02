@@ -106,6 +106,7 @@ class Page:
         self.ws = websocket.create_connection(ws_url, timeout=60, suppress_origin=True)
         self._id = 0
         self._lock = threading.Lock()
+        self.on_event = None  # 收到 CDP 事件時呼叫 on_event(msg)；在 send 的鎖裡面執行，不可再呼叫 send
 
     def close(self):
         try:
@@ -129,6 +130,8 @@ class Page:
                     if "error" in msg:
                         raise CDPError(f"{method}: {msg['error'].get('message')}")
                     return msg.get("result", {})
+                if self.on_event and "method" in msg:
+                    self.on_event(msg)
             raise CDPError(f"{method} 逾時")
 
     def eval(self, expr: str, timeout: float = 60):

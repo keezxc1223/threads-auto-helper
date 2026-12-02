@@ -10,6 +10,10 @@
 - 社群／主題（2026-11-29 勘查）：撰寫視窗帳號名旁的 input[placeholder="社群或主題"]，輸入後跳出
   [role=listbox] 建議，每個 li[role=option] 的 id 就是名稱（第一個通常是完全相同的主題；社群項目會多一行
   「N 位成員」）。點選後清單關閉、欄位保留該名稱
+- 影片（2026-12-03 讀網站程式確認）：input[type=file] 收 mp4／quicktime／webm；檔案 POST 到 /rupload_igvideo/…，
+  再 POST /api/v1/media/configure_text_post_app_feed/（多個附件為 …_sidecar/，純文字為 configure_text_only_post/）
+  才算發出。429、500 網站會自己重試；
+  單一影片可能先 configure 再等轉檔，途中離開頁面影片就發不出去
 """
 import functools
 import json
@@ -235,8 +239,137 @@ def _set_tag(page, tag: str, progress=_noop):
     time.sleep(random.uniform(0.4, 0.8))
 
 
+VIDEO_EXT = (".mp4", ".mov", ".webm")
+
+
+def _is_video(path: str) -> bool:
+    return path.lower().endswith(VIDEO_EXT)
+
+
+def _attachments(paths: list[str] | None) -> list[str]:
+    """過濾掉已不存在的圖片；影片不見就直接報錯，不要默默發出沒有影片的內容。"""
+    paths = paths or []
+    if any(_is_video(p) and not os.path.exists(p) for p in paths):
+        raise CDPError("附加的影片檔案不見了，請重新選擇影片")
+    return [p for p in paths if os.path.exists(p)]
+
+
+class _SendWatch:
+    """監看附件上傳與發佈的網路請求，確認附件傳完、Threads 真的收下了才離開頁面。"""
+
+    def __init__(self, page, video: bool = False):
+        self.page = page
+        self.video = video
+        self.pending: dict[str, str] = {}   # requestId -> 'video' | 'image' | 'configure'
+        self.status: dict[str, int] = {}
+        self.uploaded = False     # 至少一段影片上傳成功
+        self.published = False    # Threads 已接受發佈
+        self.seen = False         # 看過任何影片上傳請求
+        self.sent = False         # 看過發佈請求
+        self.errors: dict[str, str] = {}    # 種類 -> 最近一次失敗原因，同種類成功就清掉
+        self.to_check: list[str] = []       # 等著讀回應內容的發佈請求
+        self.last = time.time()
+        page.on_event = self._on_event
+        page.send("Network.enable")
+
+    def close(self):
+        self.page.on_event = None
+        try:
+            self.page.send("Network.disable", timeout=5)
+        except Exception:
+            pass
+
+    def _on_event(self, msg: dict):
+        m, p = msg["method"], msg.get("params", {})
+        rid = p.get("requestId")
+        if m == "Network.requestWillBeSent":
+            req = p.get("request", {})
+            url = req.get("url", "")
+            kind = ("video" if "/rupload_igvideo" in url else "image" if "/rupload_igphoto" in url else
+                    "configure" if "/media/configure_text_" in url else "")
+            if kind and req.get("method") == "POST":
+                self.pending[rid] = kind
+                self.last = time.time()
+                if kind == "configure":
+                    self.published, self.sent = False, True
+                elif kind == "video":
+                    self.seen = True
+        elif rid in self.pending:
+            if m == "Network.responseReceived":
+                self.status[rid] = p.get("response", {}).get("status", 0)
+            elif m in ("Network.loadingFinished", "Network.loadingFailed"):
+                kind, self.last = self.pending.pop(rid), time.time()
+                got = self.status.pop(rid, 0)
+                code = got if m == "Network.loadingFinished" else 0
+                if code == 200:
+                    self.errors.pop(kind, None)
+                    if kind == "configure":
+                        self.to_check.append(rid)
+                    elif kind == "video":
+                        self.uploaded = True
+                elif code != 202:  # 202＝還在轉檔，網站會自己重試
+                    self.errors[kind] = f"{'發佈' if kind == 'configure' else '附件上傳'}失敗（{code or '連線中斷'}）"
+
+    def poll(self):
+        """收進累積的事件，並確認發佈請求的回應內容。"""
+        self.page.eval("1")
+        while self.to_check:
+            rid = self.to_check.pop(0)
+            try:
+                body = json.loads(self.page.send("Network.getResponseBody", {"requestId": rid}).get("body") or "{}")
+            except (CDPError, ValueError):
+                body = {}
+            if isinstance(body, dict) and body.get("status") == "fail":
+                self.errors["configure"] = f"Threads 拒絕發佈：{body.get('message') or '沒有說明原因'}"
+            else:
+                self.published = True
+
+    def wait(self, progress=_noop):
+        """等到附件傳完、發佈被接受，並安靜一段時間（影片要久一點：Threads 可能重送發佈請求）。
+        完全沒看到發佈請求時：影片視為失敗；文字與圖片回傳 False，由呼叫端看畫面判斷。"""
+        timeout, stall, quiet = (1800, 180, 15) if self.video else (300, 100, 3)
+        start = self.last = time.time()
+        while time.time() - start < timeout:
+            time.sleep(1)
+            self.poll()
+            idle = time.time() - self.last
+            if not self.pending:
+                if self.published and (self.uploaded or not self.video) and not self.errors and idle >= quiet:
+                    return True
+                if self.errors and idle >= 70:  # 網站自己重試最長間隔 64 秒
+                    break
+                if not self.sent and not self.video and idle >= 30:
+                    db.log("沒有看到 Threads 的發佈請求，改用畫面判斷是否送出", "warn")
+                    return False
+                if idle >= stall:
+                    break
+            progress(f"{'影片上傳與處理中' if self.video else '等 Threads 確認送出'}（{int(time.time() - start)} 秒）")
+        raise CDPError("；".join(self.errors.values()) or "Threads 沒有在時間內完成發佈，請到瀏覽器確認是否已發出")
+
+
+def _media_count(page) -> int:
+    return page.eval(f"({JS_DIALOG}).querySelectorAll('img,video,canvas').length") or 0
+
+
+def _attach(page, files: list[str], progress, watch: "_SendWatch"):
+    progress(f"加入 {len(files)} 個附件")
+    before = _media_count(page)
+    page.set_files(f"({JS_DIALOG}).querySelector('input[type=file]')", files)
+    time.sleep(3 + 2 * len(files))
+    if not watch.video:
+        return
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        watch.poll()
+        if (watch.seen or page.eval(f"!!({JS_DIALOG}).querySelector('video')")
+                or _media_count(page) >= before + len(files)):
+            return
+        time.sleep(1)
+    raise CDPError("影片沒有加進撰寫視窗，Threads 可能不接受這部影片（太長、比例太極端或格式不支援）")
+
+
 def _fill_dialog_and_submit(page, text: str, images: list[str] | None, progress=_noop, tag: str = ""):
-    """在發文／回覆的展開視窗裡：（選社群／主題）→ 輸入文字 → 附加圖片 → 按「發佈」→ 等視窗關閉。"""
+    """在發文／回覆的展開視窗裡：（選社群／主題）→ 輸入文字 → 附加圖片／影片 → 按「發佈」→ 等視窗關閉。"""
     if not page.wait_for(JS_DIALOG, timeout=10):
         raise CDPError("撰寫視窗沒有開啟")
     time.sleep(random.uniform(0.6, 1.2))
@@ -246,19 +379,23 @@ def _fill_dialog_and_submit(page, text: str, images: list[str] | None, progress=
     time.sleep(0.4)
     progress(f"輸入內容（{len(text)} 字）")
     page.type_text(text)
-    images = [p for p in (images or []) if os.path.exists(p)]
-    if images:
-        progress(f"上傳 {len(images)} 個附件")
-        page.set_files(f"({JS_DIALOG}).querySelector('input[type=file]')", images)
-        time.sleep(3 + 2 * len(images))
-    time.sleep(random.uniform(1, 2))
-    submit = f"""[...({JS_DIALOG}).querySelectorAll('[role="button"],button')].find(b => b.innerText.trim() === '發佈')"""
-    if not page.click(submit, wait=5, js_fallback=True):
-        raise CDPError("找不到「發佈」按鈕")
-    progress("已按下發佈，等待 Threads 完成")
-    if not page.wait_for(f"!({JS_DIALOG})", timeout=120):
-        raise CDPError("送出後視窗沒有關閉，請到瀏覽器確認")
-    time.sleep(3)
+    watch = _SendWatch(page, any(_is_video(p) for p in images or []))
+    try:
+        if images:
+            _attach(page, images, progress, watch)
+        time.sleep(random.uniform(1, 2))
+        submit = f"""[...({JS_DIALOG}).querySelectorAll('[role="button"],button')].find(b => b.innerText.trim() === '發佈')"""
+        if watch.video and not page.wait_for(f"(b => b && b.getAttribute('aria-disabled') !== 'true')({submit})", timeout=60):
+            raise CDPError("影片加入後「發佈」按鈕一直不能按，請到瀏覽器確認")
+        if not page.click(submit, wait=5, js_fallback=True):
+            raise CDPError("找不到「發佈」按鈕")
+        progress("已按下發佈，等待 Threads 完成")
+        watch.wait(progress)
+        if not page.wait_for(f"!({JS_DIALOG})", timeout=120):
+            raise CDPError("送出後視窗沒有關閉，請到瀏覽器確認")
+        time.sleep(3)
+    finally:
+        watch.close()
 
 
 JS_REPLY_EXPAND = r"""(() => {
@@ -275,7 +412,7 @@ JS_REPLY_EXPAND = r"""(() => {
 
 @_locked
 def reply(account_id: int, post_url: str, text: str, images: list[str] | None = None, progress=_noop):
-    images = [p for p in (images or []) if os.path.exists(p)]
+    images = _attachments(images)
     page = _with_page(account_id)
     try:
         progress("開啟原貼文")
@@ -286,7 +423,7 @@ def reply(account_id: int, post_url: str, text: str, images: list[str] | None = 
         progress("閱讀貼文中")
         time.sleep(random.uniform(1.5, 4))  # 模擬閱讀
         if images:
-            # 有圖片：用「展開撰寫工具」開完整回覆視窗（快速回覆列不能附圖）
+            # 有附件：用「展開撰寫工具」開完整回覆視窗（快速回覆列不能附圖片或影片）
             if not page.click(JS_REPLY_EXPAND):
                 raise CDPError("找不到展開回覆的按鈕")
             _fill_dialog_and_submit(page, text, images, progress)
@@ -300,9 +437,14 @@ def reply(account_id: int, post_url: str, text: str, images: list[str] | None = 
         typed = page.eval(f"(({JS_REPLY_BOX}) || {{innerText:''}}).innerText.trim().length")
         if not typed:
             raise CDPError("文字沒有輸入成功（回覆框不見或被清空，可能頁面重新整理了），可到留言紀錄重送")
-        if not page.click(JS_REPLY_SUBMIT, wait=5, js_fallback=True):
-            raise CDPError("找不到回覆送出鈕")
-        progress("已送出，確認結果")
+        watch = _SendWatch(page)
+        try:
+            if not page.click(JS_REPLY_SUBMIT, wait=5, js_fallback=True):
+                raise CDPError("找不到回覆送出鈕")
+            progress("已送出，確認結果")
+            watch.wait(progress)
+        finally:
+            watch.close()
         ok = page.wait_for(f"(({JS_REPLY_BOX}) || {{innerText:''}}).innerText.trim().length === 0", timeout=20)
         if not ok:
             raise CDPError("送出後沒有清空，可能送出失敗或被限制")
@@ -370,6 +512,7 @@ def find_post_urls(account_id: int, username: str, texts: list[str]) -> dict[int
 @_locked
 def publish(account_id: int, text: str, images: list[str] | None = None, progress=_noop, tag: str = "") -> str:
     """發文，成功後回傳貼文網址（找不到時回傳空字串，不影響發文結果）。tag：要發到的社群或主題。"""
+    images = _attachments(images)
     page = _with_page(account_id)
     try:
         progress("開啟 Threads 首頁")
@@ -390,7 +533,7 @@ def publish(account_id: int, text: str, images: list[str] | None = None, progres
         if not username:
             return ""
         progress("發佈成功，到個人頁抓貼文連結")
-        for attempt in range(2):  # 剛發的貼文有時要等一下才出現在個人頁
+        for attempt in range(4 if any(_is_video(p) for p in images) else 2):  # 剛發的貼文有時要等一下才出現在個人頁
             try:
                 url = _scan_profile(page, username, [text], max_scroll=2, newest_within_min=10).get(0, "")
             except Exception:

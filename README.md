@@ -45,7 +45,7 @@
 ## Highlights
 
 - **AI auto-posting** — give it topics and a writing style; the AI publishes N posts a day at random times within your chosen hours. Fully automatic, or held for your review first.
-- **Manual scheduling** — write your own post or let the AI draft 1–5 options, attach up to 10 images or videos, then publish now, at a set time, or plan several days ahead in one go.
+- **Manual scheduling** — write your own post or let the AI draft 1–5 options, attach up to 10 images plus one video, then publish now, at a set time, or plan several days ahead in one go.
 - **Keyword patrol** — searches Threads for the latest or most relevant posts, filters by like count, lets the AI decide whether a post is worth replying to, and writes the reply.
 - **Send queue** — caps replies per account per hour and spreads them out with random intervals to mimic human pacing.
 - **Full history** — posted items link back to Threads; replies can be reviewed, edited, rewritten by AI, or retried. Every delete asks for confirmation.
@@ -135,7 +135,7 @@ One rule per account:
 | Posting hours | Start and end hour; times are randomized within the window |
 | Length | Short, medium, or long |
 | Mode | **Publish automatically**, or **hold for review** (goes to Post History → Pending review) |
-| Fixed images | Optional, attached to every post |
+| Fixed images / video | Optional, up to 5 images plus one video, attached to every post |
 
 </details>
 
@@ -145,7 +145,7 @@ One rule per account:
 - Compose on the left with a live counter (500-character Threads limit).
 - **AI 幫我寫 (Write it for me)** — enter a topic, optional style (presets available), count (1–5), and length, then pick one draft.
 - **Community / topic tag** — optional, one per line; one is picked at random when the post is added (shown on the post and editable). The last list is remembered.
-- Attachments: images or videos (mp4 / mov / webm), up to 10.
+- Attachments: up to 10 images plus one video (mp4 / mov / webm).
 - Publish now or at a specific date and time.
 - **排多天 (Plan several days)** — pick a start date, number of days (up to 30), and daily times; fill in each slot's text and attachments (times editable per post), optionally let the AI fill the blank slots from a topic, then schedule them all at once. The computer and app must be running when a post is due.
 - The right side lists pending, scheduled, published, and failed posts with publish-now, edit, and delete actions.
@@ -182,7 +182,7 @@ Each task has:
 | Interval | Minutes between runs |
 | Max per run | Maximum replies per run |
 | Mode | **Send automatically**, or **hold for review** (goes to Reply History → Pending review) |
-| Images | Optional; uses the full reply composer to attach them |
+| Images / video | Optional, up to 5 images plus one video; uses the full reply composer to attach them |
 
 The AI first checks who wrote the post and why against your reply strategy; posts that break the strategy, are off-topic, sensitive, or business promotion are skipped. After you change the strategy, queued replies are re-checked before sending (ones you edited or approved are left alone). Task cards support run-now, edit, and delete (existing reply records are kept).
 
@@ -296,6 +296,7 @@ Threads detects bot-like behavior. Built-in safeguards:
 | Account keeps showing "not logged in" | Log in inside the window opened by **Open browser to log in**, not your normal Chrome, then press **Check login** |
 | "Couldn't find the New thread button" | The page hadn't finished loading, or Threads changed its UI. Check `data/app.log` and the selectors in `app/threads_bot.py` |
 | "Composer didn't close after sending" | Slow network or large attachment. Check the account's browser to see whether it posted |
+| "影片沒有加進撰寫視窗" (video not added to composer) | Threads rejected the video (too long, extreme aspect ratio, or unsupported format). Try another one or convert it to mp4 |
 | Published but no link | Use **Backfill links** under Post History → Published. If the username is missing, run **Check login** first |
 | AI test fails | Subscription: make sure the CLI is installed and signed in. API: make sure the key is valid and funded |
 | Log says the quota is used up and gives a resume time | Your subscription's 5-hour or weekly quota ran out. Nothing to do: AI writing and patrols pause until the reset and then continue; scheduled posts and queued replies still go out |
@@ -403,7 +404,8 @@ Selectors were verified on 2026-11-27 and are documented at the top of `threads_
 | New post | The "新串文" or "有什麼新鮮事？" button (requires a real mouse click) → contenteditable and "發佈" button inside `div[role="dialog"]` |
 | Reply box | `[contenteditable][role="textbox"]` whose `aria-placeholder` starts with "回覆" |
 | Send reply | The button in the same block whose svg `<title>` is "回覆" |
-| Reply with images | `[aria-label="展開撰寫工具"]` opens the full composer |
+| Reply with images / video | `[aria-label="展開撰寫工具"]` opens the full composer |
+| Confirm sent | Watches the `/rupload_igvideo/` and `/api/v1/media/configure_text_*` requests |
 
 ### Database (`data/threads.db`)
 
