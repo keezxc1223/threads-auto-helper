@@ -660,6 +660,9 @@ def _switch_note(to: str | None, main: str, until: datetime | None = None):
 def _ask(system: str, prompt: str, max_tokens: int = 4000) -> str:
     p = db.get_setting("ai_provider") or "claude_cli"
     if p in SUBS:
+        # 選的訂閱根本沒裝、另一個已登入（例如只有 ChatGPT 卻沒切過來），直接用另一個
+        if not _cli("claude" if p == "claude_cli" else "codex") and _sub_ready(SUBS[p]):
+            p = SUBS[p]
         # 主要來源還在暫停就直接用備援，不浪費一次呼叫；主要來源額度用完也改用備援
         err = None
         if not provider_paused(p):

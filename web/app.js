@@ -1517,7 +1517,15 @@ R.settings = async () => {
     $('#view').querySelectorAll('[data-model]').forEach(x => x.classList.remove('on'));
     b.classList.add('on'); $('#sModelSel').value = b.dataset.model;
   });
-  $('#view').querySelectorAll('[data-prov]').forEach(b => b.onclick = () => { S.provider = b.dataset.prov; R.settings(); });
+  // 點選 AI 來源就立刻存，不用再按「儲存設定」
+  $('#view').querySelectorAll('[data-prov]').forEach(b => b.onclick = async () => {
+    S.provider = b.dataset.prov;
+    if (S.provider !== s.ai_provider) {
+      await api('PUT', '/api/settings', { ai_provider: S.provider });
+      toast(`已改用 ${s.providers[S.provider]}`); refreshState();
+    }
+    R.settings();
+  });
   $('#view').querySelectorAll('[data-login]').forEach(b => b.onclick = () => busy(b, async () => {
     const r = await api('POST', '/api/ai/login', { provider: b.dataset.login });
     S.autoDetected[b.dataset.login] = false;
