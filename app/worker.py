@@ -318,11 +318,11 @@ def _task_tail(task_id) -> str:
 
 
 def with_tail(draft: str, tail: str) -> str:
-    """留言加上任務的固定結尾（另起一行）；留言本身已經以這段結尾就不重複加。"""
+    """留言加上任務的固定結尾（中間空一行）；留言本身已經以這段結尾就不重複加。"""
     draft, tail = (draft or "").rstrip(), (tail or "").strip()
     if not tail or draft.endswith(tail):
         return draft
-    return f"{draft}\n{tail}"
+    return f"{draft}\n\n{tail}"
 
 
 def _recheck(c: dict) -> bool:

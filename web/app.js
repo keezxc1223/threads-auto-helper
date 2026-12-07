@@ -1413,7 +1413,7 @@ function taskModal(t) {
     <div class="field"><label>留言策略</label>${presetChips(PATROL_PRESETS, '依關鍵字生成')}<textarea class="textarea" id="tPersona" rows="7" placeholder="例如：以洗車師傅的角度給實用建議，語氣親切，不主動推銷，不留連結">${esc(t.persona)}</textarea>
       <span class="hint">點範本直接套用，或按「依關鍵字生成」讓 AI 依關鍵字寫一份</span></div>
     <div class="field"><label>固定結尾（選填）</label><textarea class="textarea" id="tSig" rows="2" maxlength="200" placeholder="例如：想了解更多可以看我的置頂文">${esc(t.signature || '')}</textarea>
-      <span class="hint">每則留言最後都會另起一行補上這段話，AI 寫的內容不會重複它。測試留言、待審核、留言紀錄都看得到加上後的樣子；改了之後，還沒送出的留言也會用新的結尾</span></div>
+      <span class="hint">每則留言最後都會空一行再補上這段話，AI 寫的內容不會重複它。測試留言、待審核、留言紀錄都看得到加上後的樣子；改了之後，還沒送出的留言也會用新的結尾</span></div>
     <div class="field"><label>AI 判斷</label><div class="seg" id="tJudge"><button data-v="1" class="${t.ai_judge !== 0 ? 'on' : ''}">啟用</button><button data-v="0" class="${t.ai_judge === 0 ? 'on' : ''}">不啟用（每篇都留言）</button></div>
       <span class="hint">啟用：AI 先照留言策略判斷這篇適不適合留言，無關、宣傳、爭議性的貼文會略過。不啟用：搜到的貼文（扣掉讚數不足、內文太短）每篇都留言，策略裡的跳過規則不算數，只照它的語氣和寫法</span></div>
     <div class="field"><label>留言篇幅</label><div class="seg" id="tLen">${[['短', '短（20 字內）'], ['中', '中（40 字內）'], ['長', '長（60～120 字）'], ['依內容', '依貼文內容'], ['隨機', '隨機']].map(([v, l]) =>
@@ -1468,7 +1468,7 @@ async function taskAction(btn, act, id, tasks) {
   if (act === 'run') return busy(btn, async () => { await api('POST', `/api/tasks/${id}/run`); toast('已排入，稍後開始執行，進度看「總覽」紀錄'); });
 }
 
-/* 固定結尾：另起一行、淡色顯示，表示是程式自動加上的 */
+/* 固定結尾：空一行、淡色顯示，表示是程式自動加上的 */
 function tailHtml(tail, draft = '') {
   tail = (tail || '').trim();
   if (!tail || (draft || '').trimEnd().endsWith(tail)) return '';

@@ -184,7 +184,7 @@ Each task has:
 | Sort | Latest or most relevant |
 | Reply strategy | Tone and stance for replies; 10 built-in presets (genuine discussion, expert advice, empathy, follow-up question…), each spelling out angle, tone and don'ts; **Generate from keywords** has the AI write one tailored to your keywords; long strategies are collapsed on the task card |
 | Reply length | **Short** (1 sentence, ~20 chars), **medium** (1–2 sentences, ~40 chars), **long** (2–4 sentences, 60–120 chars, shares experience or opinion), **by post** (AI picks the length to fit each post — longer for questions and recommendation requests), or **random** (short/medium/long picked per reply) |
-| Fixed ending | Optional. Appended on its own line to every reply (e.g. "More in my pinned post"); the AI won't repeat it in its own text |
+| Fixed ending | Optional. Appended to every reply after a blank line (e.g. "More in my pinned post"); the AI won't repeat it in its own text |
 | AI judgment | On (default): the AI first decides whether a post is worth replying to; off: reply to every post, ignoring skip rules in the strategy |
 | Minimum likes | Posts below the threshold are skipped |
 | Interval | Minutes between runs |
