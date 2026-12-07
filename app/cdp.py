@@ -251,8 +251,15 @@ class Page:
         self.send("Input.dispatchKeyEvent", {"type": "keyDown", **base})
         self.send("Input.dispatchKeyEvent", {"type": "keyUp", **base})
 
-    def type_text(self, text: str):
-        """分段輸入，換行用 Enter，模擬人打字的節奏。"""
+    def press_shift_enter(self):
+        base = {"key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13,
+                "nativeVirtualKeyCode": 13, "modifiers": 8}
+        self.send("Input.dispatchKeyEvent", {"type": "keyDown", "text": "\r", **base})
+        self.send("Input.dispatchKeyEvent", {"type": "keyUp", **base})
+
+    def type_text(self, text: str, soft_newline: bool = False):
+        """分段輸入，模擬人打字的節奏。換行預設按 Enter；soft_newline=True 改按 Shift+Enter
+        （Threads 貼文下方的快速回覆框按 Enter 會直接送出，只能用 Shift+Enter 換行）。"""
         lines = text.replace("\r\n", "\n").split("\n")
         for i, line in enumerate(lines):
             pos = 0
@@ -262,7 +269,7 @@ class Page:
                 pos += n
                 time.sleep(random.uniform(0.05, 0.25))
             if i < len(lines) - 1:
-                self.press_enter()
+                self.press_shift_enter() if soft_newline else self.press_enter()
                 time.sleep(random.uniform(0.1, 0.3))
 
     def set_files(self, js_input: str, files: list[str]):

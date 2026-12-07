@@ -432,7 +432,7 @@ def reply(account_id: int, post_url: str, text: str, images: list[str] | None = 
             raise CDPError("無法點擊回覆框")
         time.sleep(random.uniform(0.4, 0.9))
         progress(f"輸入留言（{len(text)} 字）")
-        page.type_text(text)
+        page.type_text(text, soft_newline=True)   # 快速回覆框按 Enter 會直接送出
         time.sleep(random.uniform(0.8, 1.6))
         typed = page.eval(f"(({JS_REPLY_BOX}) || {{innerText:''}}).innerText.trim().length")
         if not typed:
