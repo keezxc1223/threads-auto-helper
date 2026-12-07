@@ -76,6 +76,76 @@ def stats(days: int = 14):
     return {"series": series, "comments": cstat, "posts": pstat}
 
 
+@app.get("/api/dash")
+def dash():
+    """儀表板用：今天每小時、昨天對比、每個帳號與海巡任務最近 7 天的數字。"""
+    today, now = db.today(), datetime.now()
+    yday = (now - timedelta(days=1)).strftime("%Y-%m-%d")
+    days7 = [(now - timedelta(days=6 - i)).strftime("%Y-%m-%d") for i in range(7)]
+    start7 = days7[0]
+
+    def hours(sql):
+        got = {int(r["h"]): r["n"] for r in db.all(sql, (today + "%",))}
+        return [got.get(h, 0) for h in range(24)]
+
+    hourly = {
+        "posts": hours("SELECT substr(posted_at,12,2) h, COUNT(*) n FROM posts WHERE status='sent' AND posted_at LIKE ? GROUP BY h"),
+        "comments": hours("SELECT substr(sent_at,12,2) h, COUNT(*) n FROM comments WHERE status='sent' AND sent_at LIKE ? GROUP BY h"),
+    }
+    one = lambda sql, a=(): db.one(sql, a)["n"]
+    yesterday = {
+        "posts": one("SELECT COUNT(*) n FROM posts WHERE status='sent' AND posted_at LIKE ?", (yday + "%",)),
+        "comments": one("SELECT COUNT(*) n FROM comments WHERE status='sent' AND sent_at LIKE ?", (yday + "%",)),
+    }
+
+    def series(rows, key):
+        out = {}
+        for r in rows:
+            out.setdefault(r[key], {})[r["d"]] = r["n"]
+        return {k: [v.get(d, 0) for d in days7] for k, v in out.items()}
+
+    p7 = series(db.all("SELECT account_id, substr(posted_at,1,10) d, COUNT(*) n FROM posts WHERE status='sent' "
+                       "AND posted_at>=? GROUP BY account_id, d", (start7,)), "account_id")
+    c7 = series(db.all("SELECT account_id, substr(sent_at,1,10) d, COUNT(*) n FROM comments WHERE status='sent' "
+                       "AND sent_at>=? GROUP BY account_id, d", (start7,)), "account_id")
+    t7 = series(db.all("SELECT task_id, substr(sent_at,1,10) d, COUNT(*) n FROM comments WHERE status='sent' "
+                       "AND sent_at>=? GROUP BY task_id, d", (start7,)), "task_id")
+    zero = [0] * 7
+    accs = []
+    for a in db.all("SELECT id FROM accounts ORDER BY id"):
+        aid = a["id"]
+        last = db.one("SELECT MAX(t) t FROM (SELECT MAX(posted_at) t FROM posts WHERE account_id=? AND status='sent' "
+                      "UNION ALL SELECT MAX(sent_at) FROM comments WHERE account_id=? AND status='sent')", (aid, aid))["t"]
+        accs.append({
+            "id": aid, "posts7": p7.get(aid, zero), "comments7": c7.get(aid, zero),
+            "queued": one("SELECT COUNT(*) n FROM comments WHERE account_id=? AND status='approved'", (aid,)),
+            "scheduled": one("SELECT COUNT(*) n FROM posts WHERE account_id=? AND status='scheduled'", (aid,)),
+            "failed": one("SELECT COUNT(*) n FROM comments WHERE account_id=? AND status='failed'", (aid,))
+            + one("SELECT COUNT(*) n FROM posts WHERE account_id=? AND status='failed'", (aid,)),
+            "last_at": last or "",
+        })
+    tasks = []
+    for t in db.all("SELECT id FROM tasks ORDER BY id"):
+        tid = t["id"]
+        st = {r["status"]: r["n"] for r in db.all(
+            "SELECT status, COUNT(*) n FROM comments WHERE task_id=? AND created_at>=? GROUP BY status", (tid, start7))}
+        tasks.append({
+            "id": tid, "sent7": t7.get(tid, zero), "found7": sum(st.values()), "skipped7": st.get("skipped", 0),
+            "queued": one("SELECT COUNT(*) n FROM comments WHERE task_id=? AND status='approved'", (tid,)),
+            "pending": one("SELECT COUNT(*) n FROM comments WHERE task_id=? AND status='pending'", (tid,)),
+            "last_sent": db.one("SELECT MAX(sent_at) t FROM comments WHERE task_id=? AND status='sent'", (tid,))["t"] or "",
+        })
+    c_found7 = one("SELECT COUNT(*) n FROM comments WHERE created_at>=?", (start7,))
+    return {
+        "days7": days7, "hourly": hourly, "yesterday": yesterday, "accounts": accs, "tasks": tasks,
+        "skipped7": one("SELECT COUNT(*) n FROM comments WHERE status='skipped' AND created_at>=?", (start7,)),
+        "found7": c_found7,
+        "posts_today_left": one("SELECT COUNT(*) n FROM posts WHERE status='scheduled' AND scheduled_at LIKE ?", (today + "%",)),
+        "failed": {"posts": one("SELECT COUNT(*) n FROM posts WHERE status='failed'"),
+                   "comments": one("SELECT COUNT(*) n FROM comments WHERE status='failed'")},
+    }
+
+
 @app.get("/api/ai/usage")
 def ai_usage(days: int = 14):
     """AI 用量（本機紀錄）＋目前來源的額度視窗。"""

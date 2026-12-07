@@ -104,12 +104,16 @@ Click an item to expand.
 
 - **Engine status** — an animated radar shows what the engine is doing right now (for example, "Patrolling · searching keyword 1 / 2 · drafted 1 / 3 replies"), which account, and for how long. When idle it shows the next job and a countdown.
 - **Up next** — a timeline of the next auto-post, scheduled post, patrol run, and queued reply.
-- **KPI tiles** — posts today, scheduled posts, replies today, and the reply queue, each with a 14-day sparkline.
-- **14-day activity chart** — daily posts and replies; hover for exact numbers.
+- **KPI tiles** — posts and replies today (with sparklines and a comparison to yesterday), reply queue, scheduled posts, pending review, and failures. Click a tile to jump to the matching log tab.
+- **Activity chart** — daily posts and replies over 7 / 14 / 30 days; hover for exact numbers.
+- **Account health table** — login state, posts and replies today, 7-day trend, queue, failures, and last activity per account.
+- **Today by hour** — posts and replies sent in each hour of the day.
+- **Patrol task table** — 7-day replies and trend, skip rate, queue, pending review, and last run per task.
 - **Pipeline** — how many replies and posts are in each state (sent, queued, pending review, failed, skipped).
 - **AI usage & quota** — see the Settings section below.
 - **Run log** — a live, terminal-style feed of every background step and error (last 300 entries).
 - **Onboarding checklist** — AI setup, add an account, create rules. Hidden once everything is done.
+- Every other page also opens with KPI tiles (accounts, auto-post, scheduler, patrol with 7-day skip rate, post and reply logs); on the log pages the tiles double as filters. Account, patrol-task, and auto-post cards carry their own mini charts.
 - The top system bar shows engine state, AI source, logged-in accounts, and a clock. The bottom-left switch pauses or resumes all automation.
 
 </details>

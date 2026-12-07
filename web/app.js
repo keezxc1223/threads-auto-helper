@@ -208,7 +208,10 @@ setInterval(() => { const c = $('#clock'); if (c) c.textContent = clockText(); }
 
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-go]');
-  if (g) go(g.dataset.go);
+  if (!g || e.target.closest('a, input, label')) return;
+  // data-st="commentTab=failed"：跳頁時順便選好分頁
+  if (g.dataset.st) { const [k, v] = g.dataset.st.split('='); S[k] = v; }
+  go(g.dataset.go);
 });
 $('#runToggle').onclick = async () => { await api('POST', '/api/worker/toggle'); await refreshState(); };
 
@@ -238,6 +241,52 @@ async function render() {
 
 const R = {};
 
+/* ---------------- 儀表板元件 ---------------- */
+const ARROW_UP = svg('<path d="M12 19V5M5 12l7-7 7 7"/>');
+const ARROW_DN = svg('<path d="M12 5v14M5 12l7 7 7-7"/>');
+const sum = a => (a || []).reduce((x, y) => x + y, 0);
+// 和昨天比：今天多就綠、少就灰
+function delta(now, prev) {
+  if (prev === undefined || prev === null) return '';
+  const d = (now || 0) - prev;
+  if (!d) return `<span class="delta flat">與昨日持平</span>`;
+  return `<span class="delta ${d > 0 ? 'up' : 'down'}">${d > 0 ? ARROW_UP : ARROW_DN}${Math.abs(d)}<em>vs 昨日 ${prev}</em></span>`;
+}
+/* KPI 磚：o = { icon, k, v, s, tone, spark, delta, bar, go, filter, on } */
+function kpi(o) {
+  const tag = o.go || o.filter ? 'button' : 'div';
+  const attr = o.go ? ` data-go="${o.go}"${o.st ? ` data-st="${o.st}"` : ''}` : o.filter ? ` data-kf="${o.filter}"` : '';
+  return `<${tag} class="kpi ${o.tone || ''} ${o.on ? 'on' : ''} ${tag === 'button' ? 'click' : ''}"${attr}>
+    <span class="kpi-k">${o.icon || ''}${o.k}</span>
+    <span class="kpi-v num">${o.v ?? 0}</span>
+    ${o.delta || ''}${o.s ? `<span class="kpi-s">${o.s}</span>` : ''}
+    ${o.spark || ''}${o.bar !== undefined ? `<span class="kpi-bar"><i style="width:${Math.max(0, Math.min(100, o.bar))}%"></i></span>` : ''}
+  </${tag}>`;
+}
+const kpiRow = items => `<div class="kpis">${items.map(kpi).join('')}</div>`;
+// 小長條（7 天）
+function minibars(vals, color) {
+  if (!vals || !vals.length) return '';
+  const max = Math.max(1, ...vals), W = 70, H = 22, bw = W / vals.length;
+  return `<svg class="minibars" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${vals.map((v, i) => {
+    const h = Math.max(1.5, (H - 2) * v / max);
+    return `<rect x="${(i * bw + 1).toFixed(1)}" y="${(H - h).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="${color}" opacity="${i === vals.length - 1 ? 1 : .55}"><title>${v}</title></rect>`;
+  }).join('')}</svg>`;
+}
+// 「3 分鐘前」
+function ago(ts) {
+  if (!ts) return '—';
+  const sec = Math.round((Date.now() - new Date(ts.replace(' ', 'T')).getTime()) / 1000);
+  if (isNaN(sec)) return '—';
+  if (sec < 60) return '剛剛';
+  if (sec < 3600) return `${Math.floor(sec / 60)} 分鐘前`;
+  if (sec < 86400) return `${Math.floor(sec / 3600)} 小時前`;
+  return `${Math.floor(sec / 86400)} 天前`;
+}
+async function loadDash() { try { S.dash = await api('GET', '/api/dash'); } catch { } return S.dash || {}; }
+// 頁面裡的 KPI 篩選磚
+function bindKpiFilter(root, fn) { root.querySelectorAll('[data-kf]').forEach(b => b.onclick = () => fn(b.dataset.kf)); }
+
 /* ---- 總覽 ---- */
 R.home = async () => {
   const [autopost, tasks, settings] = await Promise.all([api('GET', '/api/autopost'), api('GET', '/api/tasks'), api('GET', '/api/settings')]);
@@ -260,20 +309,32 @@ R.home = async () => {
         <div class="body"><b>${s[1]}</b><span>${s[2]}</span></div>
         ${s[0] ? '' : `<button class="btn sm icon" data-go="${s[3]}" title="前往">${I.chev}</button>`}
       </div>`).join('')}</div></div>` : ''}
-  <div class="card flush" id="nowCard"></div>
-  <div class="grid g4" id="kpis" style="margin-top:14px"></div>
+  <div id="kpis"></div>
+  <div class="card flush" id="nowCard" style="margin-top:14px"></div>
   <div class="grid g12" style="margin-top:14px">
-    <div class="card c8"><div class="card-h"><h3>${I.activity}14 天活動</h3>
-      <div class="legend"><span><i class="sw" style="background:var(--c-post)"></i>發文 <b id="lgP">0</b></span><span><i class="sw" style="background:var(--c-comment)"></i>留言 <b id="lgC">0</b></span></div></div>
+    <div class="card c8"><div class="card-h"><h3>${I.activity}活動趨勢</h3>
+      <div class="row"><div class="legend"><span><i class="sw" style="background:var(--c-post)"></i>發文 <b id="lgP">0</b></span><span><i class="sw" style="background:var(--c-comment)"></i>留言 <b id="lgC">0</b></span></div>
+      <div class="seg sm" id="rangeSeg">${[7, 14, 30].map(n => `<button data-v="${n}" class="${(S.range || 14) === n ? 'on' : ''}">${n} 天</button>`).join('')}</div></div></div>
       <div id="chart"></div></div>
     <div class="card c4"><div class="card-h"><h3>${I.layers}處理管線</h3><span class="faint">全部紀錄</span></div><div id="pipe"></div></div>
   </div>
+  <div class="grid g12" style="margin-top:14px">
+    <div class="card c7 flush"><div class="card-h"><h3>${I.users}帳號狀態</h3><button class="btn sm ghost" data-go="accounts">管理帳號${I.chev}</button></div><div id="accTable"></div></div>
+    <div class="card c5"><div class="card-h"><h3>${I.clock}今天每小時</h3><span class="faint">發文與留言送出數</span></div><div id="hourly"></div></div>
+  </div>
+  <div class="card flush" style="margin-top:14px"><div class="card-h"><h3>${I.radar}海巡任務</h3><button class="btn sm ghost" data-go="patrol">管理任務${I.chev}</button></div><div id="taskTable"></div></div>
   <div class="grid g12" style="margin-top:14px">
     <div class="card c5" id="usageCard"></div>
     <div class="card c7"><div class="card-h"><h3>${I.terminal}執行紀錄</h3><span class="faint">最近 300 筆</span></div>
       <div class="term"><div class="term-h"><span class="dots"><i></i><i></i><i></i></span>worker.log<span class="live"><i></i>LIVE</span></div>
       <div class="logs" id="logs"></div></div></div>
   </div>`;
+  $('#rangeSeg').querySelectorAll('button').forEach(b => b.onclick = async () => {
+    S.range = +b.dataset.v;
+    $('#rangeSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    try { S.stats = await api('GET', `/api/stats?days=${S.range}`); } catch { }
+    drawChart();
+  });
   drawLogs();
   drawNow();
   drawKpis();
@@ -283,10 +344,66 @@ R.home = async () => {
 async function refreshHome() {
   if (S.view !== 'home') return;
   try {
-    const [stats, usage] = await Promise.all([api('GET', '/api/stats'), api('GET', '/api/ai/usage')]);
-    S.stats = stats; S.usage = usage;
+    const [stats, usage, dash, tasks] = await Promise.all([api('GET', `/api/stats?days=${S.range || 14}`), api('GET', '/api/ai/usage'),
+      api('GET', '/api/dash'), api('GET', '/api/tasks')]);
+    S.stats = stats; S.usage = usage; S.dash = dash; S.tasks = tasks;
   } catch { return; }
-  drawKpis(); drawChart(); drawPipe(); drawUsage($('#usageCard'), S.usage);
+  if (S.view !== 'home') return;
+  drawKpis(); drawChart(); drawPipe(); drawUsage($('#usageCard'), S.usage); drawHourly(); drawAccTable(); drawTaskTable();
+}
+
+/* ---- 今天每小時（堆疊長條） ---- */
+function drawHourly() {
+  const el = $('#hourly'); if (!el || !S.dash) return;
+  const P = S.dash.hourly.posts, C = S.dash.hourly.comments, now = new Date().getHours();
+  const max = Math.max(1, ...P.map((p, i) => p + C[i]));
+  const W = 360, H = 150, pb = 18, bw = W / 24;
+  const y = v => (H - pb) * v / max;
+  let s = `<svg class="hbars" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">`;
+  for (let h = 0; h < 24; h++) {
+    const hc = y(C[h]), hp = y(P[h]), x = (h * bw + 1.5).toFixed(1), w = (bw - 3).toFixed(1);
+    s += `<g class="${h === now ? 'cur' : h > now ? 'fut' : ''}"><title>${pad2(h)}:00　發文 ${P[h]}　留言 ${C[h]}</title>
+      <rect x="${x}" y="0" width="${w}" height="${H - pb}" class="bg"/>
+      <rect x="${x}" y="${(H - pb - hc).toFixed(1)}" width="${w}" height="${hc.toFixed(1)}" fill="var(--c-comment)"/>
+      <rect x="${x}" y="${(H - pb - hc - hp).toFixed(1)}" width="${w}" height="${hp.toFixed(1)}" fill="var(--c-post)"/></g>`;
+  }
+  [0, 6, 12, 18, 23].forEach(h => { s += `<text x="${(h * bw + bw / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle">${pad2(h)}</text>`; });
+  el.innerHTML = s + '</svg>' + `<div class="row between faint" style="margin-top:8px"><span>今天發文 <b class="num" style="color:var(--c-post)">${sum(P)}</b>　留言 <b class="num" style="color:var(--c-comment)">${sum(C)}</b></span><span>最忙 ${pad2(P.map((p, i) => p + C[i]).indexOf(Math.max(...P.map((p, i) => p + C[i]))))}:00</span></div>`;
+}
+
+/* ---- 帳號狀態表 ---- */
+function drawAccTable() {
+  const el = $('#accTable'); if (!el || !S.dash) return;
+  if (!S.accounts.length) { el.innerHTML = emptyBox(I.users, '還沒有帳號', '到「帳號」頁新增'); return; }
+  const by = Object.fromEntries(S.dash.accounts.map(a => [a.id, a]));
+  el.innerHTML = `<table class="dtable"><thead><tr><th>帳號</th><th>狀態</th><th class="r">今日發文</th><th class="r">今日留言</th><th>7 天</th><th class="r">佇列</th><th>最後動作</th></tr></thead><tbody>
+    ${S.accounts.map(a => {
+      const d = by[a.id] || { posts7: [], comments7: [], queued: 0, failed: 0 };
+      const tot = (d.posts7 || []).map((p, i) => p + (d.comments7[i] || 0));
+      return `<tr data-go="accounts"><td><div class="who"><span class="avatar xs">${esc((a.name || '?').slice(0, 1))}</span><div><b>${esc(a.name)}</b><span>${a.username ? '@' + esc(a.username) : '—'}</span></div></div></td>
+        <td>${a.logged_in ? '<span class="pill ok">已登入</span>' : a.checked_at ? '<span class="pill err">未登入</span>' : '<span class="pill">未檢查</span>'}${d.failed ? ` <span class="pill err" title="發文＋留言失敗">${d.failed} 失敗</span>` : ''}</td>
+        <td class="r num">${d.posts7[6] || 0}</td><td class="r num">${d.comments7[6] || 0}</td>
+        <td>${minibars(tot, 'var(--accent)')}</td><td class="r num">${d.queued}</td><td class="faint">${ago(d.last_at)}</td></tr>`;
+    }).join('')}</tbody></table>`;
+}
+
+/* ---- 海巡任務表 ---- */
+function drawTaskTable() {
+  const el = $('#taskTable'); if (!el || !S.dash) return;
+  const tasks = S.tasks || [];
+  if (!tasks.length) { el.innerHTML = emptyBox(I.radar, '還沒有海巡任務', '到「自動海巡」建立'); return; }
+  const by = Object.fromEntries(S.dash.tasks.map(t => [t.id, t]));
+  el.innerHTML = `<table class="dtable"><thead><tr><th>任務</th><th>帳號</th><th>狀態</th><th class="r">7 天送出</th><th>趨勢</th><th class="r">略過率</th><th class="r">佇列</th><th class="r">待審核</th><th>上次執行</th></tr></thead><tbody>
+    ${tasks.map(t => {
+      const d = by[t.id] || { sent7: [], found7: 0, skipped7: 0, queued: 0, pending: 0 };
+      const rate = d.found7 ? Math.round(d.skipped7 / d.found7 * 100) : null;
+      return `<tr data-go="patrol"><td><b>${esc(t.name)}</b><span class="sub">${t.keywords.split(/[,，\n]/).filter(s => s.trim()).length} 個關鍵字</span></td>
+        <td>${esc(t.account_name || '已刪除')}</td>
+        <td>${t.enabled ? '<span class="pill ok">執行中</span>' : '<span class="pill">已停用</span>'}${t.ai_judge === 0 ? ' <span class="pill plain">每篇都留</span>' : ''}</td>
+        <td class="r num">${sum(d.sent7)}</td><td>${minibars(d.sent7, 'var(--c-comment)')}</td>
+        <td class="r num ${rate >= 50 ? 'warn-t' : ''}">${rate === null ? '—' : rate + '%'}</td>
+        <td class="r num">${d.queued}</td><td class="r num">${d.pending || '—'}</td><td class="faint">${ago(t.last_run)}</td></tr>`;
+    }).join('')}</tbody></table>`;
 }
 
 /* ---- KPI ---- */
@@ -299,18 +416,22 @@ function spark(vals, color) {
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".28"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
     <path d="${d}L${W},${H}L0,${H}Z" fill="url(#${id})"/><path class="l" d="${d}" stroke="${color}" vector-effect="non-scaling-stroke"/></svg>`;
 }
-const stat = (icon, k, v, s, extra = '') => `<div class="card stat"><div class="k">${icon}${k}</div><div class="v">${v ?? 0}</div><div class="s">${s}</div>${extra}</div>`;
 function drawKpis() {
   const el = $('#kpis'); if (!el) return;
-  const st = S.state, ser = (S.stats && S.stats.series) || [];
+  const st = S.state, ser = ((S.stats && S.stats.series) || []).slice(-14), dash = S.dash || {};
+  const y = dash.yesterday || {}, fail = dash.failed || {};
   const cap = Math.max(1, (st.hourly_limit || 0) * Math.max(1, st.accounts || 0));
   const qPct = Math.min(100, Math.round((st.queued || 0) / cap * 100));
-  el.innerHTML =
-    stat(I.send, '今日發文', st.posted_today, `${st.autopost || 0} 個帳號開啟自動發文`, spark(ser.map(d => d.posts), 'var(--c-post)')) +
-    stat(I.cal, '排程中貼文', st.scheduled, st.pending_posts ? `另有 ${st.pending_posts} 篇待審核` : '到時間會自動發出') +
-    stat(I.chat, '今日留言', st.commented_today, `每帳號每小時上限 ${st.hourly_limit} 則`, spark(ser.map(d => d.comments), 'var(--c-comment)')) +
-    stat(I.queue, '留言佇列', st.queued, `${st.tasks || 0} 個海巡任務執行中${st.pending_comments ? ` · ${st.pending_comments} 則待審核` : ''}`,
-      `<div class="bar" title="約佔一小時送出量 ${qPct}%"><i style="width:${qPct}%"></i></div>`);
+  const pend = (st.pending_posts || 0) + (st.pending_comments || 0), nFail = (fail.posts || 0) + (fail.comments || 0);
+  const html = kpiRow([
+    { icon: I.send, k: '今日發文', v: st.posted_today, tone: 'blue', delta: delta(st.posted_today, y.posts), s: `${st.autopost || 0} 個帳號開啟自動發文`, spark: spark(ser.map(d => d.posts), 'var(--c-post)'), go: 'history', st: 'histTab=sent' },
+    { icon: I.chat, k: '今日留言', v: st.commented_today, tone: 'green', delta: delta(st.commented_today, y.comments), s: `每帳號每小時上限 ${st.hourly_limit} 則`, spark: spark(ser.map(d => d.comments), 'var(--c-comment)'), go: 'comments', st: 'commentTab=sent' },
+    { icon: I.queue, k: '留言佇列', v: st.queued, tone: 'accent', s: st.next_comment ? `下一則 ${esc(st.next_comment)}` : `${st.tasks || 0} 個海巡任務執行中`, bar: qPct, go: 'comments', st: 'commentTab=approved' },
+    { icon: I.cal, k: '排程中貼文', v: st.scheduled, tone: 'blue', s: dash.posts_today_left !== undefined ? `今天還要發 ${dash.posts_today_left} 篇` : '到時間會自動發出', go: 'history', st: 'histTab=scheduled' },
+    { icon: I.clock, k: '待審核', v: pend, tone: pend ? 'warn' : '', s: `貼文 ${st.pending_posts || 0}・留言 ${st.pending_comments || 0}`, ...(st.pending_comments || !st.pending_posts ? { go: 'comments', st: 'commentTab=pending' } : { go: 'history', st: 'histTab=pending' }) },
+    { icon: I.alert, k: '失敗', v: nFail, tone: nFail ? 'err' : '', s: `貼文 ${fail.posts || 0}・留言 ${fail.comments || 0}`, ...(fail.comments || !fail.posts ? { go: 'comments', st: 'commentTab=failed' } : { go: 'history', st: 'histTab=failed' }) },
+  ]);
+  if (el._html !== html) { el.innerHTML = html; el._html = html; }
 }
 
 /* ---- 14 天折線圖 ---- */
@@ -334,7 +455,8 @@ function drawChart() {
     const v = max * i / 4, yy = y(v).toFixed(1);
     s += `<line class="gl" x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}"/><text x="${pl - 8}" y="${+yy + 3}" text-anchor="end">${v}</text>`;
   }
-  ser.forEach((d, i) => { if (i % 2 === (ser.length - 1) % 2) s += `<text x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="${i === ser.length - 1 ? 'end' : 'middle'}">${d.date.slice(5).replace('-', '/')}</text>`; });
+  const every = Math.max(1, Math.ceil(ser.length / 8));
+  ser.forEach((d, i) => { if ((ser.length - 1 - i) % every === 0) s += `<text x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="${i === ser.length - 1 ? 'end' : 'middle'}">${d.date.slice(5).replace('-', '/')}</text>`; });
   s += `<line class="cur" id="chCur" x1="0" x2="0" y1="${pt}" y2="${H - pb}"/>`;
   for (const c of CH_KEYS) {
     const d = ser.map((r, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(r[c.k]).toFixed(1)}`).join('');
@@ -507,18 +629,27 @@ function drawLogs() {
 R.accounts = async () => {
   $('#topActions').innerHTML = `<button class="btn accent" id="addAcc">${I.plus}新增帳號</button>`;
   $('#addAcc').onclick = () => accountModal();
-  $('#view').innerHTML = `
-  <div class="notice info" style="margin-bottom:16px">${I.info}<div>
-    新增帳號後按「開啟瀏覽器登入」，在跳出的 Chrome 視窗登入 Threads，登入完回來按「檢查登入」。<br>
-    之後自動發文、海巡都會用這個瀏覽器執行，執行時視窗請不要關閉，也不要手動操作它。</div></div>
-  ${S.accounts.length ? `<div class="grid g3">${S.accounts.map(accCard).join('')}</div>` :
+  const dash = await loadDash();
+  const by = Object.fromEntries((dash.accounts || []).map(a => [a.id, a]));
+  const A = S.accounts, today = k => sum(A.map(a => ((by[a.id] || {})[k] || [])[6] || 0));
+  $('#view').innerHTML = kpiRow([
+    { icon: I.users, k: '帳號', v: A.length, s: '每個帳號一個獨立瀏覽器' },
+    { icon: I.check, k: '已登入', v: A.filter(a => a.logged_in).length, tone: A.some(a => a.checked_at && !a.logged_in) ? 'warn' : 'green', s: A.some(a => a.checked_at && !a.logged_in) ? `${A.filter(a => a.checked_at && !a.logged_in).length} 個需要重新登入` : '全部可以使用', bar: A.length ? A.filter(a => a.logged_in).length / A.length * 100 : 0 },
+    { icon: I.globe, k: '瀏覽器開啟中', v: A.filter(a => a.browser_open).length, s: '執行時請不要關閉或手動操作' },
+    { icon: I.send, k: '今日發文', v: today('posts7'), tone: 'blue', s: '所有帳號合計' },
+    { icon: I.chat, k: '今日留言', v: today('comments7'), tone: 'green', s: '所有帳號合計' },
+  ]) + `
+  <div class="notice info" style="margin:14px 0">${I.info}<div>
+    新增帳號後按「開啟瀏覽器登入」，在跳出的 Chrome 視窗登入 Threads，登入完回來按「檢查登入」。之後自動發文、海巡都會用這個瀏覽器執行。</div></div>
+  ${A.length ? `<div class="grid g3">${A.map(a => accCard(a, by[a.id])).join('')}</div>` :
       `<div class="card">${emptyBox(I.users, '還沒有帳號', '按右上角「新增帳號」開始')}</div>`}`;
   $('#view').querySelectorAll('[data-act]').forEach(b => b.onclick = () => accAction(b, b.dataset.act, +b.dataset.id));
 };
 
-function accCard(a) {
+function accCard(a, d) {
+  d = d || { posts7: [0, 0, 0, 0, 0, 0, 0], comments7: [0, 0, 0, 0, 0, 0, 0], queued: 0, scheduled: 0, failed: 0, last_at: '' };
   const status = a.checked_at ? (a.logged_in ? '<span class="pill ok">已登入</span>' : '<span class="pill err">未登入</span>') : '<span class="pill">尚未檢查</span>';
-  return `<div class="card acc">
+  return `<div class="card acc ${a.checked_at && !a.logged_in ? 'bad' : ''}">
     <div class="acc-top">
       <div class="avatar">${esc((a.name || '?').slice(0, 1))}</div>
       <div style="flex:1;min-width:0">
@@ -528,7 +659,12 @@ function accCard(a) {
       <button class="btn ghost icon sm" title="改名" data-act="rename" data-id="${a.id}">${I.edit}</button>
       <button class="btn ghost icon sm danger" title="刪除" data-act="del" data-id="${a.id}">${I.trash}</button>
     </div>
-    <div class="row">${status}${a.browser_open ? '<span class="pill info">瀏覽器開啟中</span>' : ''}</div>
+    <div class="row">${status}${a.browser_open ? '<span class="pill info">瀏覽器開啟中</span>' : ''}${d.failed ? `<span class="pill err">${d.failed} 筆失敗</span>` : ''}<span class="faint" style="margin-left:auto">最後動作 ${ago(d.last_at)}</span></div>
+    <div class="acc-metrics">
+      <div><small>今日發文</small><b class="num">${d.posts7[6]}</b>${minibars(d.posts7, 'var(--c-post)')}</div>
+      <div><small>今日留言</small><b class="num">${d.comments7[6]}</b>${minibars(d.comments7, 'var(--c-comment)')}</div>
+      <div><small>留言佇列</small><b class="num">${d.queued}</b><span class="faint">排程貼文 ${d.scheduled}</span></div>
+    </div>
     <div class="row">
       <button class="btn sm primary" data-act="open" data-id="${a.id}">${I.globe}開啟瀏覽器登入</button>
       <button class="btn sm" data-act="check" data-id="${a.id}">${I.refresh}檢查登入</button>
@@ -800,8 +936,16 @@ function bindPresets(root, list, box, gen) {
 
 /* ---- 自動發文 ---- */
 R.autopost = async () => {
-  const rules = await api('GET', '/api/autopost');
-  $('#view').innerHTML = needAccount() + `<div class="stack">${rules.map(ruleCard).join('')}</div>`;
+  const [rules, dash] = await Promise.all([api('GET', '/api/autopost'), loadDash()]);
+  const by = Object.fromEntries((dash.accounts || []).map(a => [a.id, a]));
+  const on = rules.filter(r => r.enabled), goal = sum(on.map(r => r.per_day)), done = sum(rules.map(r => r.today));
+  const nexts = on.map(r => r.next_at).filter(Boolean).sort();
+  $('#view').innerHTML = needAccount() + kpiRow([
+    { icon: I.spark, k: '開啟自動發文', v: `${on.length}<small>/${rules.length}</small>`, tone: on.length ? 'green' : '', s: on.length ? '個帳號每天自動發文' : '目前都沒有開啟' },
+    { icon: I.send, k: '今日已發', v: `${done}<small>/${goal}</small>`, tone: 'blue', s: '開啟中帳號的每日目標合計', bar: goal ? done / goal * 100 : 0 },
+    { icon: I.clock, k: '下一篇', v: nexts[0] ? nexts[0].slice(11, 16) : '—', s: nexts[0] ? short(nexts[0]) : '開啟後會自動安排時間' },
+    { icon: I.list, k: '待審核', v: S.state.pending_posts || 0, tone: S.state.pending_posts ? 'warn' : '', s: '「審核後才發」產生的貼文', go: 'history', st: 'histTab=pending' },
+  ]) + `<div class="stack" style="margin-top:14px">${rules.map(r => ruleCard(r, by[r.account_id])).join('')}</div>`;
   rules.forEach(r => {
     const root = $(`#rule-${r.account_id}`);
     root.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
@@ -848,8 +992,9 @@ R.autopost = async () => {
   });
 };
 
-function ruleCard(r) {
+function ruleCard(r, d) {
   const next = r.enabled && r.next_at ? `下一篇預計 ${short(r.next_at)}` : '未開啟';
+  const p7 = (d && d.posts7) || [];
   return `<div class="card" id="rule-${r.account_id}">
     <div class="card-h">
       <h3>${I.spark}${esc(r.account_name)}${r.username ? `<span class="faint">@${esc(r.username)}</span>` : ''}</h3>
@@ -858,6 +1003,11 @@ function ruleCard(r) {
         <span class="faint">${next}</span>
         <label class="switch" title="開啟自動發文"><input type="checkbox" name="enabled" ${r.enabled ? 'checked' : ''}><span></span></label>
       </div>
+    </div>
+    <div class="rule-stats">
+      <div><small>今日進度</small><span class="kpi-bar"><i style="width:${Math.min(100, r.today / Math.max(1, r.per_day) * 100)}%"></i></span><b class="num">${r.today} / ${r.per_day}</b></div>
+      <div><small>最近 7 天發文</small>${minibars(p7, 'var(--c-post)')}<b class="num">${sum(p7)}</b></div>
+      <div><small>發文時段</small><b class="num">${pad2(r.start_hour)}:00 – ${pad2(r.end_hour)}:00</b></div>
     </div>
     <div class="grid g2">
       <div class="field"><label>發文主題</label>
@@ -894,15 +1044,20 @@ function ruleCard(r) {
 
 /* ---- 手動排程 ---- */
 R.posts = async () => {
-  const posts = await api('GET', '/api/posts');
+  const [posts, dash] = await Promise.all([api('GET', '/api/posts'), loadDash()]);
   const groups = { pending: ['pending'], scheduled: ['scheduled', 'sending'], sent: ['sent'], failed: ['failed'] };
   const cnt = k => posts.filter(p => groups[k].includes(p.status)).length;
   const list = posts.filter(p => groups[S.postTab].includes(p.status));
   const keepText = $('#cText')?.value ?? '';
   const keepAcc = $('#cAcc')?.value;
   const keepTags = $('#cTags')?.value ?? (localStorage.getItem('postTags') || '');
-  $('#view').innerHTML = needAccount() + `
-  <div class="split">
+  $('#view').innerHTML = needAccount() + kpiRow([
+    { icon: I.cal, k: '排程中', v: cnt('scheduled'), tone: 'blue', s: dash.posts_today_left !== undefined ? `今天還要發 ${dash.posts_today_left} 篇` : '', filter: 'scheduled', on: S.postTab === 'scheduled' },
+    { icon: I.clock, k: '待審核', v: cnt('pending'), tone: cnt('pending') ? 'warn' : '', s: '按核准才會發', filter: 'pending', on: S.postTab === 'pending' },
+    { icon: I.check, k: '已發佈', v: cnt('sent'), tone: 'green', s: `今天 ${S.state.posted_today || 0} 篇`, filter: 'sent', on: S.postTab === 'sent' },
+    { icon: I.alert, k: '失敗', v: cnt('failed'), tone: cnt('failed') ? 'err' : '', s: '可以重試或編輯', filter: 'failed', on: S.postTab === 'failed' },
+  ]) + `
+  <div class="split" style="margin-top:14px">
     <div class="card">
       <div class="card-h"><h3>${I.edit}寫一篇</h3><div class="row"><button class="btn sm" id="planDays" title="一次排好往後幾天的貼文">${I.cal}排多天</button><button class="btn sm" id="aiHelp">${I.wand}AI 幫我寫</button></div></div>
       <div class="stack">
@@ -921,11 +1076,11 @@ R.posts = async () => {
       </div>
     </div>
     <div class="card">
-      <div class="tabs">${[['pending', '待審核'], ['scheduled', '排程中'], ['sent', '已發佈'], ['failed', '失敗']].map(([k, l]) =>
-        `<button class="${S.postTab === k ? 'on' : ''}" data-tab="${k}">${l}<span class="c">${cnt(k)}</span></button>`).join('')}</div>
+      <div class="card-h"><h3>${I.list}${{ pending: '待審核', scheduled: '排程中', sent: '已發佈', failed: '失敗' }[S.postTab]}<span class="faint num">${list.length} 篇</span></h3><span class="faint">點上方數字切換</span></div>
       <div class="list">${list.length ? list.map(postItem).join('') : emptyBox(I.cal, '這裡沒有貼文', '')}</div>
     </div>
   </div>`;
+  bindKpiFilter($('#view'), k => { S.postTab = k; R.posts(); });
   imagePicker($('#cImgs'), S.images, 10);
   const count = () => { const n = $('#cText').value.length; $('#cCount').textContent = `${n} / 500`; $('#cCount').classList.toggle('over', n > 500); };
   $('#cText').oninput = count; count();
@@ -963,17 +1118,22 @@ R.history = async () => {
   const mine = posts.filter(srcOk);
   const cnt = k => mine.filter(p => groups[k].includes(p.status)).length;
   const list = mine.filter(p => groups[S.histTab].includes(p.status));
-  $('#view').innerHTML = `<div class="card">
-    <div class="row between" style="flex-wrap:wrap;gap:10px">
-      <div class="tabs">${[['sent', '已發佈'], ['scheduled', '排程中'], ['pending', '待審核'], ['failed', '失敗']].map(([k, l]) =>
-        `<button class="${S.histTab === k ? 'on' : ''}" data-htab="${k}">${l}<span class="c">${cnt(k)}</span></button>`).join('')}</div>
+  const HT = { sent: '已發佈', scheduled: '排程中', pending: '待審核', failed: '失敗' };
+  $('#view').innerHTML = kpiRow([
+    { icon: I.check, k: '已發佈', v: cnt('sent'), tone: 'green', s: `今天 ${S.state.posted_today || 0} 篇`, filter: 'sent', on: S.histTab === 'sent' },
+    { icon: I.cal, k: '排程中', v: cnt('scheduled'), tone: 'blue', s: '到時間自動發出', filter: 'scheduled', on: S.histTab === 'scheduled' },
+    { icon: I.clock, k: '待審核', v: cnt('pending'), tone: cnt('pending') ? 'warn' : '', s: '按核准才會發', filter: 'pending', on: S.histTab === 'pending' },
+    { icon: I.alert, k: '失敗', v: cnt('failed'), tone: cnt('failed') ? 'err' : '', s: '可以重試', filter: 'failed', on: S.histTab === 'failed' },
+  ]) + `<div class="card" style="margin-top:14px">
+    <div class="card-h" style="flex-wrap:wrap">
+      <h3>${I.list}${HT[S.histTab]}<span class="faint num">${list.length} 篇</span></h3>
       <div class="seg" id="hSrc">${[['all', '全部'], ['auto', 'AI 自動發文'], ['manual', '手動排程']].map(([k, l]) =>
         `<button data-v="${k}" class="${S.histSrc === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     </div>
     ${S.histTab === 'sent' && list.some(p => !p.url) ? `<div class="row between" style="margin:10px 0 4px"><span class="faint">有 ${list.filter(p => !p.url).length} 篇還沒有連結（較早發的貼文），可以到個人檔案頁比對內文補上</span><button class="btn sm" id="findUrls">${I.globe}補上連結</button></div>` : ''}
     ${S.histTab === 'pending' && list.length ? '<div class="faint" style="margin:10px 0 4px">這些貼文來自「審核後才發」的自動發文設定，按「核准發出」才會發</div>' : ''}
     <div class="list">${list.length ? list.map(postItem).join('') : emptyBox(I.list, '這裡沒有貼文', '')}</div></div>`;
-  $('#view').querySelectorAll('[data-htab]').forEach(b => b.onclick = () => { S.histTab = b.dataset.htab; R.history(); });
+  bindKpiFilter($('#view'), k => { S.histTab = k; R.history(); });
   if ($('#findUrls')) $('#findUrls').onclick = e => busy(e.currentTarget, async () => {
     toast('正在到個人檔案頁比對，需要一點時間…');
     const r = await api('POST', '/api/posts/find_urls');
@@ -1178,13 +1338,20 @@ function aiModal() {
 
 /* ---- 自動海巡 ---- */
 R.patrol = async () => {
-  const tasks = await api('GET', '/api/tasks');
+  const [tasks, dash] = await Promise.all([api('GET', '/api/tasks'), loadDash()]);
   $('#topActions').innerHTML = `<button class="btn accent" id="addTask">${I.plus}新增海巡任務</button>`;
   $('#addTask').onclick = () => taskModal();
-  $('#view').innerHTML = needAccount() + `
-  <div class="notice info" style="margin-bottom:16px">${I.info}<div>海巡會定時搜尋關鍵字的新貼文，由 AI 判斷是否適合留言並寫好內容，直接排入送出佇列。
-    送出速度受「設定」裡的每小時上限控制（目前每帳號每小時 ${S.state.hourly_limit} 則），佇列太多時會自動暫停海巡。</div></div>
-  ${tasks.length ? `<div class="grid g2">${tasks.map(taskCard).join('')}</div>` : `<div class="card">${emptyBox(I.radar, '還沒有海巡任務', '按右上角「新增海巡任務」，設定要追蹤的關鍵字')}</div>`}`;
+  const by = Object.fromEntries((dash.tasks || []).map(t => [t.id, t]));
+  const st = S.state, rate = dash.found7 ? Math.round(dash.skipped7 / dash.found7 * 100) : null;
+  $('#view').innerHTML = needAccount() + kpiRow([
+    { icon: I.radar, k: '執行中任務', v: `${tasks.filter(t => t.enabled).length}<small>/${tasks.length}</small>`, tone: tasks.some(t => t.enabled) ? 'green' : '', s: '定時搜尋關鍵字找文' },
+    { icon: I.chat, k: '今日留言', v: st.commented_today, tone: 'green', delta: delta(st.commented_today, (dash.yesterday || {}).comments), go: 'comments', st: 'commentTab=sent' },
+    { icon: I.queue, k: '留言佇列', v: st.queued, tone: 'accent', s: `每帳號每小時最多 ${st.hourly_limit} 則`, go: 'comments', st: 'commentTab=approved' },
+    { icon: I.clock, k: '待審核', v: st.pending_comments || 0, tone: st.pending_comments ? 'warn' : '', s: '「審核後才送出」的留言', go: 'comments', st: 'commentTab=pending' },
+    { icon: I.x, k: '7 天略過率', v: rate === null ? '—' : rate + '%', tone: rate >= 50 ? 'warn' : '', s: `找到 ${dash.found7 || 0} 篇，略過 ${dash.skipped7 || 0} 篇`, go: 'comments', st: 'commentTab=skipped,rejected' },
+  ]) + `
+  <div class="notice info" style="margin:14px 0">${I.info}<div>海巡會定時搜尋關鍵字的新貼文，由 AI 判斷是否適合留言並寫好內容，排入送出佇列；佇列太多時會自動暫停海巡。</div></div>
+  ${tasks.length ? `<div class="grid g2">${tasks.map(t => taskCard(t, by[t.id])).join('')}</div>` : `<div class="card">${emptyBox(I.radar, '還沒有海巡任務', '按右上角「新增海巡任務」，設定要追蹤的關鍵字')}</div>`}`;
   $('#view').querySelectorAll('[data-tact]').forEach(b => b.onclick = () => taskAction(b, b.dataset.tact, +b.dataset.id, tasks));
   bindFolds($('#view'));
   $('#view').querySelectorAll('[data-ton]').forEach(b => b.onchange = async () => { await api('PUT', `/api/tasks/${b.dataset.ton}`, { enabled: b.checked ? 1 : 0 }); R.patrol(); refreshState(); });
@@ -1203,14 +1370,22 @@ function bindFolds(root) {
   });
 }
 
-function taskCard(t) {
+function taskCard(t, d) {
   const kws = t.keywords.split(/[,，\n]/).map(s => s.trim()).filter(Boolean);
+  d = d || { sent7: [], found7: 0, skipped7: 0, queued: 0, pending: 0 };
+  const rate = d.found7 ? Math.round(d.skipped7 / d.found7 * 100) : null;
+  const metrics = `<div class="task-metrics">
+      <div><small>7 天送出</small><b class="num">${sum(d.sent7)}</b>${minibars(d.sent7, 'var(--c-comment)')}</div>
+      <div><small>略過率</small><b class="num ${rate >= 50 ? 'warn-t' : ''}">${rate === null ? '—' : rate + '%'}</b><span class="faint">${d.skipped7} / ${d.found7} 篇</span></div>
+      <div><small>佇列 / 待審</small><b class="num">${d.queued}<span class="faint"> / ${d.pending}</span></b><span class="faint">最近送出 ${ago(d.last_sent)}</span></div>
+    </div>`;
   return `<div class="card task ${t.enabled ? '' : 'off'}">
     <div class="card-h" style="margin:0">
-      <h3>${I.radar}${esc(t.name)}${t.mode === 'review' ? '<span class="pill warn">審核後才送</span>' : '<span class="pill ok">自動送出</span>'}<span class="pill plain">留言${esc(t.length || '中')}</span>${t.ai_judge === 0 ? '<span class="pill plain" title="不讓 AI 判斷，每篇都留言">每篇都留</span>' : ''}</h3>
+      <h3>${I.radar}${esc(t.name)}${t.mode === 'review' ? '<span class="pill warn">審核後才送</span>' : '<span class="pill ok">自動送出</span>'}<span class="pill plain">篇幅 ${esc(t.length || '中')}</span>${t.ai_judge === 0 ? '<span class="pill plain" title="不讓 AI 判斷，每篇都留言">每篇都留</span>' : ''}</h3>
       <label class="switch" title="啟用"><input type="checkbox" data-ton="${t.id}" ${t.enabled ? 'checked' : ''}><span></span></label>
     </div>
     <div class="faint">帳號：${esc(t.account_name || '已刪除')}　上次執行：${t.last_run ? short(t.last_run) : '尚未執行'}${mediaLabel(t.images) ? `　每則附 ${mediaLabel(t.images)}` : ''}</div>
+    ${metrics}
     <div class="kw">${kws.map(k => `<span>${esc(k)}</span>`).join('')}</div>
     <div class="kv">
       <div><small>執行頻率</small><b>每 ${t.interval_min} 分鐘</b></div>
@@ -1367,13 +1542,21 @@ function patrolTestModal(t) {
 /* ---- 留言紀錄 ---- */
 const CTABS = [['pending', '待審核'], ['approved', '待送出'], ['sent', '已送出'], ['failed', '失敗'], ['skipped,rejected', '略過／取消']];
 R.comments = async () => {
-  const rows = await api('GET', `/api/comments?status=${S.commentTab}`);
-  $('#view').innerHTML = `<div class="card">
-    <div class="tabs">${CTABS.map(([k, l]) => `<button class="${S.commentTab === k ? 'on' : ''}" data-ctab="${k}">${l}${k === 'approved' && S.state.queued ? `<span class="c">${S.state.queued}</span>` : ''}${k === 'pending' && S.state.pending_comments ? `<span class="c">${S.state.pending_comments}</span>` : ''}</button>`).join('')}</div>
+  const [rows, stats] = await Promise.all([api('GET', `/api/comments?status=${S.commentTab}`), api('GET', '/api/stats?days=1').catch(() => ({}))]);
+  const c = stats.comments || {}, st = S.state;
+  const CT = Object.fromEntries(CTABS);
+  $('#view').innerHTML = kpiRow([
+    { icon: I.clock, k: '待審核', v: c.pending || 0, tone: c.pending ? 'warn' : '', s: '按核准才會送', filter: 'pending', on: S.commentTab === 'pending' },
+    { icon: I.queue, k: '待送出', v: (c.approved || 0) + (c.sending || 0), tone: 'accent', s: st.next_comment ? `下一則 ${esc(st.next_comment)}` : '依每小時上限陸續送出', filter: 'approved', on: S.commentTab === 'approved' },
+    { icon: I.check, k: '已送出', v: c.sent || 0, tone: 'green', s: `今天 ${st.commented_today || 0} 則`, filter: 'sent', on: S.commentTab === 'sent' },
+    { icon: I.alert, k: '失敗', v: c.failed || 0, tone: c.failed ? 'err' : '', s: '可以重試或修改', filter: 'failed', on: S.commentTab === 'failed' },
+    { icon: I.x, k: '略過／取消', v: (c.skipped || 0) + (c.rejected || 0), s: `AI 略過 ${c.skipped || 0}・取消 ${c.rejected || 0}`, filter: 'skipped,rejected', on: S.commentTab === 'skipped,rejected' },
+  ]) + `<div class="card" style="margin-top:14px">
+    <div class="card-h"><h3>${I.chat}${CT[S.commentTab] || ''}<span class="faint num">${rows.length >= 300 ? '最近 300' : rows.length} 則</span></h3><span class="faint">點上方數字切換</span></div>
     ${S.commentTab === 'pending' && rows.length ? `<div class="row between" style="margin:10px 0 4px"><span class="faint">這些留言來自「審核後才送出」的海巡任務，核准後會依每小時上限陸續送出</span><button class="btn sm accent" id="approveAll">${I.check}全部核准</button></div>` : ''}
     ${S.commentTab === 'approved' && rows.length ? `<div class="notice info" style="margin:10px 0 4px">${I.clock}<div>全自動送出，不用按任何東西。依每小時上限 ${S.state.hourly_limit} 則、每則間隔約 ${Math.round(60 / Math.max(1, S.state.hourly_limit))} 分鐘陸續送出${S.state.next_comment ? `，<b>下一則預計 ${esc(S.state.next_comment)} 送出</b>` : ''}。送出前都可以修改或取消。</div></div>` : ''}
     <div class="list">${rows.length ? rows.map(commentItem).join('') : emptyBox(I.chat, '這裡沒有留言', '')}</div></div>`;
-  $('#view').querySelectorAll('[data-ctab]').forEach(b => b.onclick = () => { S.commentTab = b.dataset.ctab; R.comments(); });
+  bindKpiFilter($('#view'), k => { S.commentTab = k; R.comments(); });
   if ($('#approveAll')) $('#approveAll').onclick = e => busy(e.currentTarget, async () => { await api('POST', '/api/comments/approve_all'); toast('已全部核准'); await refreshState(); R.comments(); });
   $('#view').querySelectorAll('[data-cact]').forEach(b => b.onclick = () => commentAction(b, b.dataset.cact, +b.dataset.id, rows));
 };
@@ -1496,7 +1679,7 @@ R.settings = async () => {
   }
   const secT = SET_SECS.find(x => x[0] === sec);
   $('#crumbCur').textContent = `系統 / 設定 / ${secT[1]}`;
-  const saveRow = ['ai', 'brand', 'run', 'skip'].includes(sec) ? `<div class="row end"><button class="btn accent" id="sSave">${I.check}儲存${secT[1]}</button></div>` : '';
+  const saveRow = ['ai', 'brand', 'run', 'skip'].includes(sec) ? `<div class="row end"><button class="btn accent" id="sSave">${I.check}儲存設定</button></div>` : '';
   $('#view').innerHTML = `<div class="set-bar"><button class="btn sm ghost" data-go="settings">${I.chev.replace('<svg', '<svg style="transform:rotate(180deg)"')}所有設定</button>
     <div class="set-tabs">${SET_SECS.map(([k, t, ic]) => `<button class="${k === sec ? 'on' : ''}" data-go="settings/${k}">${I[ic]}<span>${t}</span></button>`).join('')}</div></div>
   <div class="stack set-body" data-sec="${sec}">
