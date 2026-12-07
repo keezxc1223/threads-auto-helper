@@ -1448,7 +1448,13 @@ function taskModal(t) {
   $('#tTest').onclick = e => busy(e.currentTarget, async () => { const d = form(); patrolTestModal({ ...t, ...d, images: JSON.stringify(d.images) }); });
   $('#tSave').onclick = e => busy(e.currentTarget, async () => {
     const d = form();
-    if (t.id) await api('PUT', `/api/tasks/${t.id}`, d); else await api('POST', '/api/tasks', d);
+    let id = t.id;
+    if (id) await api('PUT', `/api/tasks/${id}`, d); else id = (await api('POST', '/api/tasks', d)).id;
+    // 介面比背景程式新時（改了程式沒重開），新欄位會被舊版默默丟掉：存完核對一次
+    const saved = (await api('GET', '/api/tasks')).find(x => x.id === id);
+    if (saved && ((saved.signature ?? null) === null ? !!d.signature : (saved.signature || '') !== d.signature)) {
+      throw new Error('固定結尾沒有存進去：背景程式還是舊版。請關掉程式重新開啟，再按一次儲存');
+    }
     closeModal(); R.patrol(); refreshState();
   });
 }
