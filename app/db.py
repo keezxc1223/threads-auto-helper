@@ -181,6 +181,11 @@ def init():
         # 1=AI 先判斷這篇適不適合留言；0=不判斷，每篇都留
         if "ai_judge" not in [r[1] for r in c.execute("PRAGMA table_info(tasks)")]:
             c.execute("ALTER TABLE tasks ADD COLUMN ai_judge INTEGER DEFAULT 1")
+        # 固定結尾：每則海巡留言最後另起一行補上這段；comments.tail 記錄送出時實際加上的內容
+        if "signature" not in [r[1] for r in c.execute("PRAGMA table_info(tasks)")]:
+            c.execute("ALTER TABLE tasks ADD COLUMN signature TEXT DEFAULT ''")
+        if "tail" not in [r[1] for r in c.execute("PRAGMA table_info(comments)")]:
+            c.execute("ALTER TABLE comments ADD COLUMN tail TEXT DEFAULT ''")
         if "recheck" not in [r[1] for r in c.execute("PRAGMA table_info(comments)")]:
             c.execute("ALTER TABLE comments ADD COLUMN recheck INTEGER DEFAULT 0")
         if "skip_reason" not in [r[1] for r in c.execute("PRAGMA table_info(comments)")]:

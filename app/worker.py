@@ -298,9 +298,10 @@ def do_queued_comment(aid_filter=None) -> bool:
         act("留言中", f"[{_account_name(aid)}] 回覆 @{c['author']}：{_short(c['draft'])}",
             f"佇列還有 {left} 則 · 這小時已送 {sent_last_hour(aid)} / {limit} 則")
         try:
-            threads_bot.reply(aid, c["post_url"], c["draft"], json.loads(c.get("images") or "[]"),
+            tail = _task_tail(c["task_id"])
+            threads_bot.reply(aid, c["post_url"], with_tail(c["draft"], tail), json.loads(c.get("images") or "[]"),
                               progress=act_step)
-            db.run("UPDATE comments SET status='sent', sent_at=?, error='' WHERE id=?", (db.now(), c["id"]))
+            db.run("UPDATE comments SET status='sent', sent_at=?, error='', tail=? WHERE id=?", (db.now(), tail, c["id"]))
             db.log(f"[{_account_name(aid)}] 已留言給 @{c['author']}：{c['draft'][:30]}", "ok")
         except Exception as e:
             db.run("UPDATE comments SET status='failed', error=? WHERE id=?", (str(e), c["id"]))
@@ -311,10 +312,23 @@ def do_queued_comment(aid_filter=None) -> bool:
     return False
 
 
+def _task_tail(task_id) -> str:
+    t = db.one("SELECT signature FROM tasks WHERE id=?", (task_id,)) if task_id else None
+    return ((t or {}).get("signature") or "").strip()
+
+
+def with_tail(draft: str, tail: str) -> str:
+    """留言加上任務的固定結尾（另起一行）；留言本身已經以這段結尾就不重複加。"""
+    draft, tail = (draft or "").rstrip(), (tail or "").strip()
+    if not tail or draft.endswith(tail):
+        return draft
+    return f"{draft}\n{tail}"
+
+
 def _recheck(c: dict) -> bool:
     """留言策略改過：用新策略重新判斷並重寫，回傳這則現在能不能送。"""
     aid, name = c["account_id"], _account_name(c["account_id"])
-    t = db.one("SELECT persona, length, ai_judge FROM tasks WHERE id=?", (c["task_id"],))
+    t = db.one("SELECT persona, length, ai_judge, signature FROM tasks WHERE id=?", (c["task_id"],))
     if not t:
         return True  # 任務已刪除，沒有策略可重新對照，照原留言送出
     act("留言中", f"[{name}] 策略已修改，重新判斷 @{c['author']} 的貼文")
@@ -322,7 +336,8 @@ def _recheck(c: dict) -> bool:
         avoid = [x for x in recent_comments(aid) if x != c["draft"]]
         info: dict = {}
         draft = ai.draft_comment(c["post_text"], c["author"], t["persona"] or "", c["keyword"], avoid,
-                                 length=t["length"] or "中", info=info, judge=t["ai_judge"] != 0)
+                                 length=t["length"] or "中", info=info, judge=t["ai_judge"] != 0,
+                                 tail=t["signature"] or "")
     except ai.AILimitError as e:
         _note_limit(e, name)
         return False
@@ -394,14 +409,15 @@ def run_task(task: dict):
                 continue
             act_step(f"「{kw}」AI {'判斷' if task.get('ai_judge') != 0 else '寫留言給'} @{p['author']} 的貼文（第 {fresh} 篇新貼文）· 已寫 {made} / {want} 則")
             # 海巡一輪可能跑很久，每篇都用最新儲存的策略
-            latest = db.one("SELECT persona, length, ai_judge FROM tasks WHERE id=?", (task["id"],))
+            latest = db.one("SELECT persona, length, ai_judge, signature FROM tasks WHERE id=?", (task["id"],))
             if not latest:
                 db.run("DELETE FROM seen WHERE account_id=? AND post_url=?", (aid, p["url"]))
                 return  # 任務已被刪除
             info: dict = {}
             try:
                 draft = ai.draft_comment(p["text"], p["author"], latest["persona"] or "", kw, recent_comments(aid),
-                                         length=latest["length"] or "中", info=info, judge=latest["ai_judge"] != 0)
+                                         length=latest["length"] or "中", info=info, judge=latest["ai_judge"] != 0,
+                                         tail=latest["signature"] or "")
             except ai.AILimitError as e:
                 # 額度用完：這篇下次再處理，任務也改回原本的上次執行時間，恢復後馬上重跑
                 db.run("DELETE FROM seen WHERE account_id=? AND post_url=?", (aid, p["url"]))

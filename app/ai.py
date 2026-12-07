@@ -993,7 +993,7 @@ def resolve_comment_length(length: str) -> str:
 
 
 def _comment_once(post_text: str, author: str, persona: str, keyword: str, avoid: list[str], strict: bool,
-                  length: str = "中", info: dict | None = None, judge: bool = True) -> str | None:
+                  length: str = "中", info: dict | None = None, judge: bool = True, tail: str = "") -> str | None:
     hint, cap = COMMENT_LENGTH.get(length, COMMENT_LENGTH["中"])
     brand = db.get_setting("brand_persona")
     persona = (persona or "").strip()
@@ -1032,6 +1032,9 @@ def _comment_once(post_text: str, author: str, persona: str, keyword: str, avoid
                    "開頭、句型、用詞、切入角度都要換：\n<past>\n" + "\n".join(f"- {a}" for a in avoid[:30]) + "\n</past>\n")
     if strict:
         prompt += "\n注意：你上一版寫得跟過去的留言太像了，這次換一個完全不同的開頭和說法。\n"
+    if tail:
+        prompt += ("\n這則留言送出時，程式會自動在最後另起一行加上這段固定結尾：\n<tail>\n" + tail[:300] + "\n</tail>\n"
+                   "你寫的部分不要重複結尾已經有的內容，也不要自己加上這段，讀起來要能自然接到結尾。\n")
     prompt += "\n最後把留言完整放在 <reply> 和 </reply> 之間。"
     text = _ask(system, prompt, max_tokens=1000)
     if info is not None:
@@ -1080,7 +1083,7 @@ def _unquote(s: str) -> str:
 
 def draft_comment(post_text: str, author: str, persona: str, keyword: str,
                   avoid: list[str] | None = None, length: str = "中", info: dict | None = None,
-                  judge: bool = True) -> str | None:
+                  judge: bool = True, tail: str = "") -> str | None:
     """回傳留言文字；判斷不適合留言、或重寫後仍和舊留言太像時回傳 None。
     judge=False 時不判斷適不適合，每篇都寫（AI 連續拒寫才回傳 None，reason=refuse）。
     傳入 info 會填上 check（AI 的判斷說明）與 reason（沒留言的原因：skip／similar／format）。"""
@@ -1089,7 +1092,7 @@ def draft_comment(post_text: str, author: str, persona: str, keyword: str,
     length = resolve_comment_length(length)
     for _ in range(4):
         out = _comment_once(post_text, author, persona, keyword, avoid, strict=similar, length=length, info=info,
-                            judge=judge)
+                            judge=judge, tail=tail)
         if out is None:
             if not judge:  # 關掉 AI 判斷時每篇都要留，AI 還是回 SKIP 就再寫一次
                 refused = True

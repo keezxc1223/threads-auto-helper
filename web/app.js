@@ -213,9 +213,13 @@ document.addEventListener('click', e => {
 $('#runToggle').onclick = async () => { await api('POST', '/api/worker/toggle'); await refreshState(); };
 
 async function go(v) {
+  let sub = '';
+  [v, sub = ''] = String(v || '').split('/');
   if (!VIEWS[v]) v = 'home';
   S.view = v;
-  if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
+  if (v === 'settings') S.setSec = SET_SECS.some(x => x[0] === sub) ? sub : '';
+  const h = v + (v === 'settings' && S.setSec ? '/' + S.setSec : '');
+  if (location.hash.slice(1) !== h) history.replaceState(null, '', '#' + h);
   S.editing = false;
   $('#pageTitle').textContent = VIEWS[v].title;
   $('#pageSub').textContent = VIEWS[v].sub;
@@ -1214,6 +1218,7 @@ function taskCard(t) {
       <div><small>搜尋排序</small><b>${t.recent ? '最近' : '最相關'}${t.min_likes ? `・讚≥${t.min_likes}` : ''}</b></div>
     </div>
     ${t.persona ? `<div class="fold"><div class="quote fold-body">${esc(t.persona)}</div><button type="button" class="fold-btn" hidden><span>展開全文</span>${I.chevDown}</button></div>` : ''}
+    ${t.signature ? `<div class="tail-line"><span class="pill plain">固定結尾</span><span>${esc(t.signature)}</span></div>` : ''}
     <div class="row end">
       <button class="btn sm danger" data-tact="del" data-id="${t.id}">${I.trash}刪除</button>
       <button class="btn sm" data-tact="edit" data-id="${t.id}">${I.edit}編輯</button>
@@ -1224,7 +1229,7 @@ function taskCard(t) {
 }
 
 function taskModal(t) {
-  t = t || { account_id: S.accounts[0]?.id, name: '', keywords: '', recent: 1, persona: '', length: '中', ai_judge: 1, mode: 'auto', interval_min: 60, max_per_run: 5, min_likes: 0, enabled: 1 };
+  t = t || { account_id: S.accounts[0]?.id, name: '', keywords: '', recent: 1, persona: '', signature: '', length: '中', ai_judge: 1, mode: 'auto', interval_min: 60, max_per_run: 5, min_likes: 0, enabled: 1 };
   modal(`<h2>${t.id ? '編輯海巡任務' : '新增海巡任務'}</h2><div class="stack">
     <div class="grid g2">
       <div class="field"><label>任務名稱</label><input class="input" id="tName" value="${esc(t.name)}" placeholder="例如：洗車相關討論"></div>
@@ -1233,6 +1238,8 @@ function taskModal(t) {
     <div class="field"><label>關鍵字</label><textarea class="textarea" id="tKw" rows="3" placeholder="用逗號或換行分隔，例如：洗車, 汽車美容, 鍍膜推薦">${esc(t.keywords)}</textarea></div>
     <div class="field"><label>留言策略</label>${presetChips(PATROL_PRESETS, '依關鍵字生成')}<textarea class="textarea" id="tPersona" rows="7" placeholder="例如：以洗車師傅的角度給實用建議，語氣親切，不主動推銷，不留連結">${esc(t.persona)}</textarea>
       <span class="hint">點範本直接套用，或按「依關鍵字生成」讓 AI 依關鍵字寫一份</span></div>
+    <div class="field"><label>固定結尾（選填）</label><textarea class="textarea" id="tSig" rows="2" maxlength="200" placeholder="例如：想了解更多可以看我的置頂文">${esc(t.signature || '')}</textarea>
+      <span class="hint">每則留言最後都會另起一行補上這段話，AI 寫的內容不會重複它。測試留言、待審核、留言紀錄都看得到加上後的樣子；改了之後，還沒送出的留言也會用新的結尾</span></div>
     <div class="field"><label>AI 判斷</label><div class="seg" id="tJudge"><button data-v="1" class="${t.ai_judge !== 0 ? 'on' : ''}">啟用</button><button data-v="0" class="${t.ai_judge === 0 ? 'on' : ''}">不啟用（每篇都留言）</button></div>
       <span class="hint">啟用：AI 先照留言策略判斷這篇適不適合留言，無關、宣傳、爭議性的貼文會略過。不啟用：搜到的貼文（扣掉讚數不足、內文太短）每篇都留言，策略裡的跳過規則不算數，只照它的語氣和寫法</span></div>
     <div class="field"><label>留言篇幅</label><div class="seg" id="tLen">${[['短', '短（20 字內）'], ['中', '中（40 字內）'], ['長', '長（60～120 字）'], ['依內容', '依貼文內容'], ['隨機', '隨機']].map(([v, l]) =>
@@ -1258,7 +1265,7 @@ function taskModal(t) {
       account_id: +$('#tAcc').value, name: $('#tName').value.trim() || '未命名任務', keywords: $('#tKw').value.trim(),
       persona: $('#tPersona').value.trim(), interval_min: Math.max(10, +$('#tInt').value || 60),
       max_per_run: Math.max(1, +$('#tMax').value || 5), min_likes: +$('#tLikes').value || 0,
-      recent: +$('#tRecent .on').dataset.v, length: $('#tLen .on').dataset.v, ai_judge: +$('#tJudge .on').dataset.v, mode: $('#tMode .on').dataset.v, enabled: t.enabled ?? 1, images: getTaskImgs(),
+      recent: +$('#tRecent .on').dataset.v, length: $('#tLen .on').dataset.v, ai_judge: +$('#tJudge .on').dataset.v, signature: $('#tSig').value.trim(), mode: $('#tMode .on').dataset.v, enabled: t.enabled ?? 1, images: getTaskImgs(),
     };
     if (!d.account_id) throw new Error('請先新增帳號');
     if (!d.keywords) throw new Error('請輸入關鍵字');
@@ -1281,6 +1288,13 @@ async function taskAction(btn, act, id, tasks) {
   if (act === 'run') return busy(btn, async () => { await api('POST', `/api/tasks/${id}/run`); toast('已排入，稍後開始執行，進度看「總覽」紀錄'); });
 }
 
+/* 固定結尾：另起一行、淡色顯示，表示是程式自動加上的 */
+function tailHtml(tail, draft = '') {
+  tail = (tail || '').trim();
+  if (!tail || (draft || '').trimEnd().endsWith(tail)) return '';
+  return `<div class="tail-auto" title="任務設定的固定結尾，送出時自動加上">${esc(tail)}</div>`;
+}
+
 /* 海巡測試：找文、寫留言都跟正式海巡一樣，只看結果不送出 */
 const TEST_REASON = { refuse: 'AI 重寫多次都不肯寫這篇（可能是敏感內容），正式海巡會略過', similar: '重寫多次仍和近期留言太像，正式海巡會略過', format: 'AI 沒有照格式輸出，正式海巡會略過' };
 function testItem(r) {
@@ -1289,7 +1303,7 @@ function testItem(r) {
     <div class="meta">${r.draft ? '<span class="pill ok">會留言</span>' : '<span class="pill warn">略過</span>'}<a class="link" href="${esc(r.url)}" target="_blank">@${esc(r.author)}</a>
       <span class="pill plain">${esc(r.keyword)}</span><span>${I.heart.replace('<svg', '<svg style="width:12px;height:12px;vertical-align:-2px"')} ${r.likes}</span>${r.seen ? '<span class="pill plain" title="正式海巡不會再處理這篇">海巡看過</span>' : ''}</div>
     <div class="quote">${esc((r.text || '').slice(0, 260))}${(r.text || '').length > 260 ? '…' : ''}</div>
-    ${r.draft ? `<div class="reply-line">${I.corner}<div class="text">${esc(r.draft)}</div></div>` : ''}
+    ${r.draft ? `<div class="reply-line">${I.corner}<div class="text">${esc(r.draft)}${tailHtml(r.tail)}</div></div>` : ''}
     ${why ? `<div class="faint" style="margin-top:8px">${esc(why)}</div>` : ''}
   </div></div>`;
 }
@@ -1332,7 +1346,7 @@ function patrolTestModal(t) {
   $('#ptRun').onclick = e => busy(e.currentTarget, async () => {
     await api('POST', '/api/patrol/test', {
       task_id: t.id || null, account_id: t.account_id, keywords: t.keywords, recent: t.recent, persona: box.value,
-      length: t.length || '中', ai_judge: t.ai_judge === 0 ? 0 : 1, min_likes: t.min_likes, count: +$('#ptCount .on').dataset.v,
+      length: t.length || '中', ai_judge: t.ai_judge === 0 ? 0 : 1, signature: t.signature || '', min_likes: t.min_likes, count: +$('#ptCount .on').dataset.v,
     });
     await poll();
   });
@@ -1378,7 +1392,7 @@ function commentItem(c) {
       <span class="pill plain">${esc(c.keyword)}</span><span>${I.heart.replace('<svg', '<svg style="width:12px;height:12px;vertical-align:-2px"')} ${c.likes}</span>
       <span>${c.status === 'sent' ? '送出於 ' + short(c.sent_at) : '找到於 ' + short(c.created_at)}</span>${parseImgs(c.images).length ? `<span class="pill plain">${I.image.replace('<svg', '<svg style="width:12px;height:12px"')} ${mediaLabel(c.images)}</span>` : ''}</div>
     <div class="quote">${esc((c.post_text || '').slice(0, 260))}${(c.post_text || '').length > 260 ? '…' : ''}</div>
-    ${c.draft ? `<div class="reply-line">${I.corner}<div class="text" id="draft-${c.id}">${esc(c.draft)}</div></div>` : (c.status === 'skipped' ? `<div class="faint" style="margin-top:8px">${c.skip_reason ? '略過原因：' + esc(c.skip_reason) : 'AI 判斷不適合留言（這筆是舊紀錄，當時沒有記下原因，可按「查看原因」重新判斷）'}</div>` : '')}
+    ${c.draft ? `<div class="reply-line">${I.corner}<div class="text"><span id="draft-${c.id}">${esc(c.draft)}</span>${tailHtml(c.status === 'sent' ? c.tail : c.task_tail, c.draft)}</div></div>` : (c.status === 'skipped' ? `<div class="faint" style="margin-top:8px">${c.skip_reason ? '略過原因：' + esc(c.skip_reason) : 'AI 判斷不適合留言（這筆是舊紀錄，當時沒有記下原因，可按「查看原因」重新判斷）'}</div>` : '')}
     ${c.status === 'rejected' ? '<div class="faint" style="margin-top:8px">你取消了這則留言</div>' : ''}
     ${c.error ? `<div class="err-text">${esc(c.error)}</div>` : ''}
   </div><div class="acts">${canEdit ? acts : ''}</div></div>`;
@@ -1426,6 +1440,15 @@ async function detectModels(p, btn) {
   if (S.view === 'settings') R.settings();
 }
 
+// 設定分類：[代號, 名稱, 圖示, 說明]
+const SET_SECS = [
+  ['ai', 'AI 寫手', 'cpu', '選擇 AI 來源、登入、模型與測試'],
+  ['usage', 'AI 用量', 'gauge', '額度使用率與每日用量'],
+  ['brand', '帳號定位', 'user', '所有發文、留言共用的背景設定'],
+  ['run', '執行與頻率', 'shield', '執行模式、同時帳號數、每小時留言上限'],
+  ['skip', '海巡跳過條件', 'radar', 'AI 判斷時預設不留言的貼文類型'],
+];
+
 R.settings = async () => {
   const s = await api('GET', '/api/settings');
   S.provider = S.provider || s.ai_provider;
@@ -1451,8 +1474,33 @@ R.settings = async () => {
     openai_api: `<div class="field"><label>OpenAI API Key</label><input class="input" type="password" id="sOKey" placeholder="${s.openai_key_masked ? '已設定：' + esc(s.openai_key_masked) + '（要更換才填）' : 'sk-…'}"><span class="hint">到 platform.openai.com 建立，只存在這台電腦</span></div>`,
   }[p] || '';
   const loginRow = meta.login ? `<div class="row"><button class="btn" data-login="${p}">${I.globe}${meta.login}</button><span class="faint">${meta.loginHint}</span></div>` : '';
-  $('#view').innerHTML = `<div class="stack">
-    <div class="card"><div class="card-h"><h3>${I.cpu}AI 寫手</h3>${s.ai_tested === '1' && p === s.ai_provider ? '<span class="pill ok">已測試可用</span>' : '<span class="pill warn">尚未測試</span>'}</div>
+  const sec = S.setSec || '';
+  const live = p === s.ai_provider;
+  const skipN = (s.comment_skip_rules || '').split('\n').filter(x => x.trim()).length;
+  const sum = {
+    ai: `${esc(s.providers[s.ai_provider] || '')} · ${s.ai_tested === '1' ? '已測試可用' : '尚未測試'}`,
+    usage: '5 小時、每週額度與用量統計',
+    brand: s.brand_persona ? esc(s.brand_persona.slice(0, 28)) + (s.brand_persona.length > 28 ? '…' : '') : '尚未設定',
+    run: `${(s.run_mode || 'single') === 'parallel' ? `多帳號同時（最多 ${esc(s.max_parallel || '2')} 個）` : '依序執行'} · 每小時最多 ${esc(s.hourly_comment_limit)} 則留言`,
+    skip: skipN ? `${skipN} 條條件` : '沒有預設條件',
+  };
+  if (!sec) {
+    $('#crumbCur').textContent = '系統 / 設定';
+    $('#view').innerHTML = `<div class="set-hub">${SET_SECS.map(([k, t, ic, d]) => `
+      <button class="set-tile" data-go="settings/${k}">
+        <span class="set-ic">${I[ic]}</span>
+        <span class="set-txt"><b>${t}</b><span class="set-desc">${d}</span><span class="set-sum">${sum[k]}</span></span>
+        <span class="set-go">${I.chev}</span>
+      </button>`).join('')}</div>`;
+    return;
+  }
+  const secT = SET_SECS.find(x => x[0] === sec);
+  $('#crumbCur').textContent = `系統 / 設定 / ${secT[1]}`;
+  const saveRow = ['ai', 'brand', 'run', 'skip'].includes(sec) ? `<div class="row end"><button class="btn accent" id="sSave">${I.check}儲存${secT[1]}</button></div>` : '';
+  $('#view').innerHTML = `<div class="set-bar"><button class="btn sm ghost" data-go="settings">${I.chev.replace('<svg', '<svg style="transform:rotate(180deg)"')}所有設定</button>
+    <div class="set-tabs">${SET_SECS.map(([k, t, ic]) => `<button class="${k === sec ? 'on' : ''}" data-go="settings/${k}">${I[ic]}<span>${t}</span></button>`).join('')}</div></div>
+  <div class="stack set-body" data-sec="${sec}">
+    <div class="card" data-s="ai"><div class="card-h"><h3>${I.cpu}AI 寫手</h3>${s.ai_tested === '1' && p === s.ai_provider ? '<span class="pill ok">已測試可用</span>' : '<span class="pill warn">尚未測試</span>'}</div>
       <div class="prov">${Object.entries(s.providers).map(([k, name]) => `
         <button class="prov-item ${p === k ? 'on' : ''}" data-prov="${k}">
           <div class="prov-top"><span class="radio"></span><b>${name}</b><span class="prov-st" id="st-${k}"></span></div>
@@ -1470,11 +1518,11 @@ R.settings = async () => {
           <div><b>額度用完自動改用${p === 'claude_cli' ? ' ChatGPT' : ' Claude'}</b><div class="hint">兩個訂閱都登入時，${p === 'claude_cli' ? 'Claude' : 'ChatGPT'} 的 5 小時或每週額度用完就先用另一個接手，重置後自動換回。另一個沒登入或也用完，就暫停 AI 寫文與海巡到重置時間</div></div></div>` : ''}
       </div>
     </div>
-    <div class="card" id="usageCard"></div>
-    <div class="grid g2" style="align-items:start">
-      <div class="card"><div class="card-h"><h3>${I.user}帳號定位</h3></div>
-        <div class="field"><label>所有發文、留言共用的背景設定</label><textarea class="textarea" id="sBrand" rows="5" placeholder="例如：台中專業汽車美容店，主打鍍膜與內裝清潔，老闆親自經營">${esc(s.brand_persona)}</textarea></div></div>
-      <div class="card"><div class="card-h"><h3>${I.shield}執行與頻率</h3></div><div class="stack">
+    <div data-s="usage">${live ? '<div class="card" id="usageCard"><div class="faint">讀取中…</div></div>' : `<div class="card"><div class="faint">目前選的 AI 來源是「${esc(s.providers[p] || '')}」，但正在使用的是「${esc(s.providers[s.ai_provider] || '')}」</div></div>`}</div>
+      <div class="card" data-s="brand"><div class="card-h"><h3>${I.user}帳號定位</h3></div>
+        <div class="field"><label>所有發文、留言共用的背景設定</label><textarea class="textarea" id="sBrand" rows="8" placeholder="例如：台中專業汽車美容店，主打鍍膜與內裝清潔，老闆親自經營">${esc(s.brand_persona)}</textarea>
+        <span class="hint">帳號的定位、語氣與禁忌。AI 自動發文、幫我寫、海巡留言都會參考這份</span></div></div>
+      <div class="card" data-s="run"><div class="card-h"><h3>${I.shield}執行與頻率</h3></div><div class="stack">
         <div class="field"><label>執行模式</label>
           <div class="seg" id="sMode">${[['single', '依序（一次一個帳號）'], ['parallel', '多帳號同時']].map(([k, l]) =>
             `<button data-v="${k}" class="${(s.run_mode || 'single') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -1486,13 +1534,14 @@ R.settings = async () => {
         <div id="hourWarn"></div>
         <div class="faint">自動留言、自動發文有違反 Threads 使用條款的風險，由使用者自行承擔。</div>
       </div></div>
-    </div>
-    <div class="card"><div class="card-h"><h3>${I.radar}海巡 AI 預設跳過條件</h3><button class="btn sm ghost" id="sSkipReset">${I.refresh}還原預設</button></div>
+    <div class="card" data-s="skip"><div class="card-h"><h3>${I.radar}海巡 AI 預設跳過條件</h3><button class="btn sm ghost" id="sSkipReset">${I.refresh}還原預設</button></div>
       <div class="field"><label>AI 判斷時，貼文符合下面任何一條就不留言（一行一條）</label>
-        <textarea class="textarea" id="sSkip" rows="5" placeholder="清空就沒有預設跳過條件，只照各任務的留言策略判斷">${esc(s.comment_skip_rules)}</textarea>
-        <span class="hint">所有海巡任務共用。任務的留言策略有寫到的以策略為準，沒寫到的才套用這裡；任務的「AI 判斷」設成不啟用時，這些條件不會套用。改完按下方「儲存設定」</span></div></div>
-    <div class="row end"><button class="btn accent" id="sSave">${I.check}儲存設定</button></div>
+        <textarea class="textarea" id="sSkip" rows="6" placeholder="清空就沒有預設跳過條件，只照各任務的留言策略判斷">${esc(s.comment_skip_rules)}</textarea>
+        <span class="hint">所有海巡任務共用。任務的留言策略有寫到的以策略為準，沒寫到的才套用這裡；任務的「AI 判斷」設成不啟用時，這些條件不會套用</span></div></div>
+    ${saveRow}
   </div>`;
+  // 每個分類只顯示自己的區塊；其他欄位仍留在頁面上，儲存時沿用原本的值
+  $('#view').querySelectorAll('[data-s]').forEach(el => { el.hidden = el.dataset.s !== sec; });
   const collect = () => {
     const d = { ai_provider: p, brand_persona: $('#sBrand').value, hourly_comment_limit: Math.max(1, Math.round(+$('#sHour').value) || 6),
       run_mode: $('#sMode .on').dataset.v, max_parallel: Math.max(1, Math.round(+$('#sPar').value) || 2), comment_skip_rules: $('#sSkip').value.trim() };
@@ -1520,8 +1569,7 @@ R.settings = async () => {
     s.ai_fallback = e.target.checked ? '1' : '0';
     toast(e.target.checked ? '已開啟：額度用完自動改用另一個訂閱' : '已關閉自動改用另一個訂閱');
   };
-  if (p === s.ai_provider) api('GET', '/api/ai/usage').then(u => drawUsage($('#usageCard'), u)).catch(() => { });
-  else $('#usageCard').remove();
+  if (live && sec === 'usage') api('GET', '/api/ai/usage').then(u => { if ($('#usageCard')) drawUsage($('#usageCard'), u); }).catch(() => { });
   $('#view').querySelectorAll('[data-model]').forEach(b => b.onclick = () => {
     $('#view').querySelectorAll('[data-model]').forEach(x => x.classList.remove('on'));
     b.classList.add('on'); $('#sModelSel').value = b.dataset.model;
@@ -1544,7 +1592,7 @@ R.settings = async () => {
     pollLogin(b.dataset.login);
   }));
   $('#sDetect').onclick = async e => { if (!isCli) await api('PUT', '/api/settings', collect()); detectModels(p, e.currentTarget); };
-  $('#sSave').onclick = e => busy(e.currentTarget, async () => { await api('PUT', '/api/settings', collect()); toast('已儲存'); refreshState(); R.settings(); });
+  if ($('#sSave')) $('#sSave').onclick = e => busy(e.currentTarget, async () => { await api('PUT', '/api/settings', collect()); toast('已儲存'); refreshState(); R.settings(); });
   $('#sTest').onclick = e => busy(e.currentTarget, async () => {
     await api('PUT', '/api/settings', collect());
     $('#testOut').textContent = isCli ? '測試中，訂閱登入模式約需 10～30 秒…' : '測試中…';

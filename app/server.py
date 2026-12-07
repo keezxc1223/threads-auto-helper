@@ -377,7 +377,7 @@ def tasks():
     return db.all("SELECT t.*, a.name account_name FROM tasks t LEFT JOIN accounts a ON a.id=t.account_id ORDER BY t.id")
 
 
-TASK_FIELDS = ["account_id", "name", "keywords", "recent", "persona", "length", "mode", "interval_min", "max_per_run", "min_likes", "enabled", "images", "ai_judge"]
+TASK_FIELDS = ["account_id", "name", "keywords", "recent", "persona", "length", "mode", "interval_min", "max_per_run", "min_likes", "enabled", "images", "ai_judge", "signature"]
 
 
 @app.post("/api/tasks")
@@ -445,7 +445,8 @@ def patrol_test_stop():
 @app.get("/api/comments")
 def comments(status: str = "pending"):
     st = status.split(",")
-    return db.all(f"""SELECT c.*, a.name account_name FROM comments c LEFT JOIN accounts a ON a.id=c.account_id
+    return db.all(f"""SELECT c.*, a.name account_name, COALESCE(t.signature, '') task_tail FROM comments c
+                      LEFT JOIN accounts a ON a.id=c.account_id LEFT JOIN tasks t ON t.id=c.task_id
                       WHERE c.status IN ({','.join('?' * len(st))}) ORDER BY c.id DESC LIMIT 300""", st)
 
 
@@ -479,14 +480,15 @@ def cancel(cid: int):
 
 @app.post("/api/comments/{cid}/redraft")
 def redraft(cid: int):
-    c = db.one("SELECT c.*, t.persona, t.length, t.ai_judge FROM comments c LEFT JOIN tasks t ON t.id=c.task_id WHERE c.id=?", (cid,))
+    c = db.one("SELECT c.*, t.persona, t.length, t.ai_judge, t.signature FROM comments c LEFT JOIN tasks t ON t.id=c.task_id WHERE c.id=?", (cid,))
     if not c:
         raise HTTPException(404)
     try:
         avoid = [x for x in recent_comments(c["account_id"]) if x != c["draft"]] + ([c["draft"]] if c["draft"] else [])
         info: dict = {}
         d = ai.draft_comment(c["post_text"], c["author"], c.get("persona") or "", c["keyword"], avoid,
-                             length=c.get("length") or "中", info=info, judge=c.get("ai_judge") != 0)
+                             length=c.get("length") or "中", info=info, judge=c.get("ai_judge") != 0,
+                             tail=c.get("signature") or "")
     except Exception as e:
         _err(e)
     if d:
