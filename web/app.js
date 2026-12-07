@@ -1351,7 +1351,7 @@ R.patrol = async () => {
     { icon: I.x, k: '7 天略過率', v: rate === null ? '—' : rate + '%', tone: rate >= 50 ? 'warn' : '', s: `找到 ${dash.found7 || 0} 篇，略過 ${dash.skipped7 || 0} 篇`, go: 'comments', st: 'commentTab=skipped,rejected' },
   ]) + `
   <div class="notice info" style="margin:14px 0">${I.info}<div>海巡會定時搜尋關鍵字的新貼文，由 AI 判斷是否適合留言並寫好內容，排入送出佇列；佇列太多時會自動暫停海巡。</div></div>
-  ${tasks.length ? `<div class="grid g2">${tasks.map(t => taskCard(t, by[t.id])).join('')}</div>` : `<div class="card">${emptyBox(I.radar, '還沒有海巡任務', '按右上角「新增海巡任務」，設定要追蹤的關鍵字')}</div>`}`;
+  ${tasks.length ? `<div class="task-grid">${tasks.map(t => taskCard(t, by[t.id])).join('')}</div>` : `<div class="card">${emptyBox(I.radar, '還沒有海巡任務', '按右上角「新增海巡任務」，設定要追蹤的關鍵字')}</div>`}`;
   $('#view').querySelectorAll('[data-tact]').forEach(b => b.onclick = () => taskAction(b, b.dataset.tact, +b.dataset.id, tasks));
   bindFolds($('#view'));
   $('#view').querySelectorAll('[data-ton]').forEach(b => b.onchange = async () => { await api('PUT', `/api/tasks/${b.dataset.ton}`, { enabled: b.checked ? 1 : 0 }); R.patrol(); refreshState(); });
@@ -1374,31 +1374,30 @@ function taskCard(t, d) {
   const kws = t.keywords.split(/[,，\n]/).map(s => s.trim()).filter(Boolean);
   d = d || { sent7: [], found7: 0, skipped7: 0, queued: 0, pending: 0 };
   const rate = d.found7 ? Math.round(d.skipped7 / d.found7 * 100) : null;
-  const metrics = `<div class="task-metrics">
-      <div><small>7 天送出</small><b class="num">${sum(d.sent7)}</b>${minibars(d.sent7, 'var(--c-comment)')}</div>
-      <div><small>略過率</small><b class="num ${rate >= 50 ? 'warn-t' : ''}">${rate === null ? '—' : rate + '%'}</b><span class="faint">${d.skipped7} / ${d.found7} 篇</span></div>
-      <div><small>佇列 / 待審</small><b class="num">${d.queued}<span class="faint"> / ${d.pending}</span></b><span class="faint">最近送出 ${ago(d.last_sent)}</span></div>
-    </div>`;
+  const meta = [`帳號 ${esc(t.account_name || '已刪除')}`, `每 ${t.interval_min} 分`, `每輪 ${t.max_per_run} 則`,
+    t.recent ? '最近' : '最相關', t.min_likes ? `讚≥${t.min_likes}` : '', `篇幅 ${esc(t.length || '中')}`,
+    mediaLabel(t.images) ? `附 ${mediaLabel(t.images)}` : ''].filter(Boolean).join(' · ');
+  const tip = [t.persona ? '留言策略：\n' + t.persona : '', t.signature ? '固定結尾：' + t.signature : ''].filter(Boolean).join('\n\n');
   return `<div class="card task ${t.enabled ? '' : 'off'}">
-    <div class="card-h" style="margin:0">
-      <h3>${I.radar}${esc(t.name)}${t.mode === 'review' ? '<span class="pill warn">審核後才送</span>' : '<span class="pill ok">自動送出</span>'}<span class="pill plain">篇幅 ${esc(t.length || '中')}</span>${t.ai_judge === 0 ? '<span class="pill plain" title="不讓 AI 判斷，每篇都留言">每篇都留</span>' : ''}</h3>
+    <div class="task-h">
+      <h3>${I.radar}<span class="nm">${esc(t.name)}</span>${t.mode === 'review' ? '<span class="pill warn">審核後才送</span>' : '<span class="pill ok">自動送出</span>'}${t.ai_judge === 0 ? '<span class="pill plain" title="不讓 AI 判斷，每篇都留言">每篇都留</span>' : ''}${t.signature ? '<span class="pill plain" title="' + esc(t.signature) + '">固定結尾</span>' : ''}</h3>
       <label class="switch" title="啟用"><input type="checkbox" data-ton="${t.id}" ${t.enabled ? 'checked' : ''}><span></span></label>
     </div>
-    <div class="faint">帳號：${esc(t.account_name || '已刪除')}　上次執行：${t.last_run ? short(t.last_run) : '尚未執行'}${mediaLabel(t.images) ? `　每則附 ${mediaLabel(t.images)}` : ''}</div>
-    ${metrics}
-    <div class="kw">${kws.map(k => `<span>${esc(k)}</span>`).join('')}</div>
-    <div class="kv">
-      <div><small>執行頻率</small><b>每 ${t.interval_min} 分鐘</b></div>
-      <div><small>每輪最多</small><b>${t.max_per_run} 則留言</b></div>
-      <div><small>搜尋排序</small><b>${t.recent ? '最近' : '最相關'}${t.min_likes ? `・讚≥${t.min_likes}` : ''}</b></div>
+    <div class="task-meta" title="${esc(tip)}">${meta}</div>
+    <div class="task-nums">
+      <div><b class="num">${sum(d.sent7)}</b><small>7 天送出</small>${minibars(d.sent7, 'var(--c-comment)')}</div>
+      <div><b class="num ${rate >= 50 ? 'warn-t' : ''}">${rate === null ? '—' : rate + '%'}</b><small>略過率</small></div>
+      <div><b class="num">${d.queued}<span class="faint">/${d.pending}</span></b><small>佇列/待審</small></div>
     </div>
-    ${t.persona ? `<div class="fold"><div class="quote fold-body">${esc(t.persona)}</div><button type="button" class="fold-btn" hidden><span>展開全文</span>${I.chevDown}</button></div>` : ''}
-    ${t.signature ? `<div class="tail-line"><span class="pill plain">固定結尾</span><span>${esc(t.signature)}</span></div>` : ''}
-    <div class="row end">
-      <button class="btn sm danger" data-tact="del" data-id="${t.id}">${I.trash}刪除</button>
-      <button class="btn sm" data-tact="edit" data-id="${t.id}">${I.edit}編輯</button>
-      <button class="btn sm" data-tact="test" data-id="${t.id}" title="照海巡的方式找文、寫留言，但不會送出">${I.wand}測試留言</button>
-      <button class="btn sm primary" data-tact="run" data-id="${t.id}">${I.play}立即執行</button>
+    <div class="kw">${kws.slice(0, 6).map(k => `<span>${esc(k)}</span>`).join('')}${kws.length > 6 ? `<span class="more" title="${esc(kws.slice(6).join('、'))}">+${kws.length - 6}</span>` : ''}</div>
+    <div class="task-f">
+      <span class="faint">上次 ${ago(t.last_run)}</span>
+      <div class="row">
+        <button class="btn sm icon ghost danger" data-tact="del" data-id="${t.id}" title="刪除">${I.trash}</button>
+        <button class="btn sm icon" data-tact="edit" data-id="${t.id}" title="編輯（策略、固定結尾都在這裡）">${I.edit}</button>
+        <button class="btn sm icon" data-tact="test" data-id="${t.id}" title="測試留言：照海巡的方式找文、寫留言，但不會送出">${I.wand}</button>
+        <button class="btn sm primary" data-tact="run" data-id="${t.id}">${I.play}立即執行</button>
+      </div>
     </div>
   </div>`;
 }
