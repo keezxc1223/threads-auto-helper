@@ -174,6 +174,9 @@ def init():
         if "length" not in [r[1] for r in c.execute("PRAGMA table_info(tasks)")]:
             c.execute("ALTER TABLE tasks ADD COLUMN length TEXT DEFAULT '中'")
         # 0=AI 寫的；1=策略改過，送出前要重新判斷；-1=人工改過或核准過，不再自動改
+        # 1=AI 先判斷這篇適不適合留言；0=不判斷，每篇都留
+        if "ai_judge" not in [r[1] for r in c.execute("PRAGMA table_info(tasks)")]:
+            c.execute("ALTER TABLE tasks ADD COLUMN ai_judge INTEGER DEFAULT 1")
         if "recheck" not in [r[1] for r in c.execute("PRAGMA table_info(comments)")]:
             c.execute("ALTER TABLE comments ADD COLUMN recheck INTEGER DEFAULT 0")
         if "url" not in [r[1] for r in c.execute("PRAGMA table_info(posts)")]:

@@ -377,12 +377,13 @@ def tasks():
     return db.all("SELECT t.*, a.name account_name FROM tasks t LEFT JOIN accounts a ON a.id=t.account_id ORDER BY t.id")
 
 
-TASK_FIELDS = ["account_id", "name", "keywords", "recent", "persona", "length", "mode", "interval_min", "max_per_run", "min_likes", "enabled", "images"]
+TASK_FIELDS = ["account_id", "name", "keywords", "recent", "persona", "length", "mode", "interval_min", "max_per_run", "min_likes", "enabled", "images", "ai_judge"]
 
 
 @app.post("/api/tasks")
 def add_task(data: dict = Body(...)):
     data["images"] = _imgs(data.get("images"))
+    data["ai_judge"] = 0 if data.get("ai_judge") in (0, "0", False) else 1
     vals = [data.get(k) for k in TASK_FIELDS]
     tid = db.run(f"INSERT INTO tasks({','.join(TASK_FIELDS)},created_at) VALUES({','.join('?' * len(TASK_FIELDS))},?)",
                  (*vals, db.now()))
@@ -394,11 +395,14 @@ def add_task(data: dict = Body(...)):
 def edit_task(tid: int, data: dict = Body(...)):
     if "images" in data:
         data["images"] = _imgs(data["images"])
+    if "ai_judge" in data:
+        data["ai_judge"] = 0 if data["ai_judge"] in (0, "0", False) else 1
     keys = [k for k in TASK_FIELDS if k in data]
-    old = db.one("SELECT persona FROM tasks WHERE id=?", (tid,))
+    old = db.one("SELECT persona, ai_judge FROM tasks WHERE id=?", (tid,))
     db.run(f"UPDATE tasks SET {','.join(k + '=?' for k in keys)} WHERE id=?", (*[data[k] for k in keys], tid))
-    if old and "persona" in data and (data["persona"] or "") != (old["persona"] or ""):
-        # 策略改了，佇列裡照舊策略寫的留言在送出前重新判斷
+    judge_on = old and data.get("ai_judge") == 1 and old["ai_judge"] == 0
+    if judge_on or (old and "persona" in data and (data["persona"] or "") != (old["persona"] or "")):
+        # 策略改了（或剛開啟 AI 判斷），佇列裡照舊設定寫的留言在送出前重新判斷
         db.run("UPDATE comments SET recheck=1 WHERE task_id=? AND status='approved' AND recheck=0", (tid,))
     worker.wake.set()
     return {"ok": True}
@@ -475,13 +479,13 @@ def cancel(cid: int):
 
 @app.post("/api/comments/{cid}/redraft")
 def redraft(cid: int):
-    c = db.one("SELECT c.*, t.persona, t.length FROM comments c LEFT JOIN tasks t ON t.id=c.task_id WHERE c.id=?", (cid,))
+    c = db.one("SELECT c.*, t.persona, t.length, t.ai_judge FROM comments c LEFT JOIN tasks t ON t.id=c.task_id WHERE c.id=?", (cid,))
     if not c:
         raise HTTPException(404)
     try:
         avoid = [x for x in recent_comments(c["account_id"]) if x != c["draft"]] + ([c["draft"]] if c["draft"] else [])
         d = ai.draft_comment(c["post_text"], c["author"], c.get("persona") or "", c["keyword"], avoid,
-                             length=c.get("length") or "中")
+                             length=c.get("length") or "中", judge=c.get("ai_judge") != 0)
     except Exception as e:
         _err(e)
     if d:

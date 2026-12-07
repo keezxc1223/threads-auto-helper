@@ -42,6 +42,7 @@ def start(data: dict) -> int:
         "account_id": aid, "keywords": keywords, "recent": bool(data.get("recent")),
         "persona": (data.get("persona") or "").strip(), "length": data.get("length") or "中",
         "min_likes": int(data.get("min_likes") or 0),
+        "judge": data.get("ai_judge") not in (0, "0", False),
         "count": min(MAX_COUNT, max(1, int(data.get("count") or 5))),
     }
     with _lock:
@@ -114,7 +115,7 @@ def _patrol(job: dict, cfg: dict, name: str):
             avoid = [r["draft"] for r in reversed(job["results"]) if r["draft"]] + w.recent_comments(aid)
             info: dict = {}
             draft = ai.draft_comment(p["text"], p["author"], cfg["persona"], kw, avoid,
-                                     length=cfg["length"], info=info)
+                                     length=cfg["length"], info=info, judge=cfg["judge"])
             job["results"].append({"keyword": kw, "url": p["url"], "author": p["author"], "text": p["text"],
                                    "likes": p["likes"], "seen": p["seen"], "draft": draft or "",
                                    "check": info.get("check", ""), "reason": info.get("reason", "")})

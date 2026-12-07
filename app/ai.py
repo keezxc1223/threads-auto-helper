@@ -993,7 +993,7 @@ def resolve_comment_length(length: str) -> str:
 
 
 def _comment_once(post_text: str, author: str, persona: str, keyword: str, avoid: list[str], strict: bool,
-                  length: str = "中", info: dict | None = None) -> str | None:
+                  length: str = "中", info: dict | None = None, judge: bool = True) -> str | None:
     hint, cap = COMMENT_LENGTH.get(length, COMMENT_LENGTH["中"])
     brand = db.get_setting("brand_persona")
     persona = (persona or "").strip()
@@ -1004,7 +1004,12 @@ def _comment_once(post_text: str, author: str, persona: str, keyword: str, avoid
               + (STRATEGY_RULE.format(label="留言策略") if brand or persona else ""))
     rules = ("內容跟主題無關；店家或商業帳號的宣傳、業配、招攬（例如文末附預約方式、LINE、電話、地址、服務項目、價目）；"
              "政治、喪事、意外災難等敏感話題")
-    if persona:
+    if not judge:
+        gate = ("這次不用判斷適不適合留言：每一篇都要寫留言，不可以輸出 SKIP。"
+                "留言策略裡要你跳過、輸出 SKIP、有疑慮就不留之類的篩選規則這次不適用，"
+                "身分、語氣、寫法、篇幅和要避免的寫法照做。"
+                "遇到敏感、宣傳或跟主題不太相關的貼文，就寫一則中性、友善、不踩雷的回應。\n")
+    elif persona:
         gate = ("先判斷能不能留言，再動筆：\n"
                 "1. 從帳號名稱、內文、文末署名、聯絡方式和 hashtag 判斷作者是誰（一般人、店家、從業者、宣傳帳號）以及這篇的用途。"
                 "內文看似閒聊，但附了店家署名或聯絡方式，就算店家的貼文。\n"
@@ -1059,15 +1064,21 @@ def _unquote(s: str) -> str:
 
 
 def draft_comment(post_text: str, author: str, persona: str, keyword: str,
-                  avoid: list[str] | None = None, length: str = "中", info: dict | None = None) -> str | None:
+                  avoid: list[str] | None = None, length: str = "中", info: dict | None = None,
+                  judge: bool = True) -> str | None:
     """回傳留言文字；判斷不適合留言、或重寫後仍和舊留言太像時回傳 None。
+    judge=False 時不判斷適不適合，每篇都寫（AI 連續拒寫才回傳 None，reason=refuse）。
     傳入 info 會填上 check（AI 的判斷說明）與 reason（沒留言的原因：skip／similar／format）。"""
     avoid = avoid or []
-    similar = False
+    similar = refused = False
     length = resolve_comment_length(length)
     for _ in range(4):
-        out = _comment_once(post_text, author, persona, keyword, avoid, strict=similar, length=length, info=info)
+        out = _comment_once(post_text, author, persona, keyword, avoid, strict=similar, length=length, info=info,
+                            judge=judge)
         if out is None:
+            if not judge:  # 關掉 AI 判斷時每篇都要留，AI 還是回 SKIP 就再寫一次
+                refused = True
+                continue
             if info is not None:
                 info["reason"] = "skip"
             return None
@@ -1077,7 +1088,7 @@ def draft_comment(post_text: str, author: str, persona: str, keyword: str,
             return out
         similar = True
     if info is not None:
-        info["reason"] = "similar" if similar else "format"
+        info["reason"] = "similar" if similar else "refuse" if refused else "format"
     return None
 
 

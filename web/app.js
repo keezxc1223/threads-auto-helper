@@ -1203,7 +1203,7 @@ function taskCard(t) {
   const kws = t.keywords.split(/[,，\n]/).map(s => s.trim()).filter(Boolean);
   return `<div class="card task ${t.enabled ? '' : 'off'}">
     <div class="card-h" style="margin:0">
-      <h3>${I.radar}${esc(t.name)}${t.mode === 'review' ? '<span class="pill warn">審核後才送</span>' : '<span class="pill ok">自動送出</span>'}<span class="pill plain">留言${esc(t.length || '中')}</span></h3>
+      <h3>${I.radar}${esc(t.name)}${t.mode === 'review' ? '<span class="pill warn">審核後才送</span>' : '<span class="pill ok">自動送出</span>'}<span class="pill plain">留言${esc(t.length || '中')}</span>${t.ai_judge === 0 ? '<span class="pill plain" title="不讓 AI 判斷，每篇都留言">每篇都留</span>' : ''}</h3>
       <label class="switch" title="啟用"><input type="checkbox" data-ton="${t.id}" ${t.enabled ? 'checked' : ''}><span></span></label>
     </div>
     <div class="faint">帳號：${esc(t.account_name || '已刪除')}　上次執行：${t.last_run ? short(t.last_run) : '尚未執行'}${mediaLabel(t.images) ? `　每則附 ${mediaLabel(t.images)}` : ''}</div>
@@ -1224,7 +1224,7 @@ function taskCard(t) {
 }
 
 function taskModal(t) {
-  t = t || { account_id: S.accounts[0]?.id, name: '', keywords: '', recent: 1, persona: '', length: '中', mode: 'auto', interval_min: 60, max_per_run: 5, min_likes: 0, enabled: 1 };
+  t = t || { account_id: S.accounts[0]?.id, name: '', keywords: '', recent: 1, persona: '', length: '中', ai_judge: 1, mode: 'auto', interval_min: 60, max_per_run: 5, min_likes: 0, enabled: 1 };
   modal(`<h2>${t.id ? '編輯海巡任務' : '新增海巡任務'}</h2><div class="stack">
     <div class="grid g2">
       <div class="field"><label>任務名稱</label><input class="input" id="tName" value="${esc(t.name)}" placeholder="例如：洗車相關討論"></div>
@@ -1232,7 +1232,9 @@ function taskModal(t) {
     </div>
     <div class="field"><label>關鍵字</label><textarea class="textarea" id="tKw" rows="3" placeholder="用逗號或換行分隔，例如：洗車, 汽車美容, 鍍膜推薦">${esc(t.keywords)}</textarea></div>
     <div class="field"><label>留言策略</label>${presetChips(PATROL_PRESETS, '依關鍵字生成')}<textarea class="textarea" id="tPersona" rows="7" placeholder="例如：以洗車師傅的角度給實用建議，語氣親切，不主動推銷，不留連結">${esc(t.persona)}</textarea>
-      <span class="hint">點範本直接套用，或按「依關鍵字生成」讓 AI 依關鍵字寫一份；跟主題無關或爭議性的貼文會自動略過</span></div>
+      <span class="hint">點範本直接套用，或按「依關鍵字生成」讓 AI 依關鍵字寫一份</span></div>
+    <div class="field"><label>AI 判斷</label><div class="seg" id="tJudge"><button data-v="1" class="${t.ai_judge !== 0 ? 'on' : ''}">啟用</button><button data-v="0" class="${t.ai_judge === 0 ? 'on' : ''}">不啟用（每篇都留言）</button></div>
+      <span class="hint">啟用：AI 先照留言策略判斷這篇適不適合留言，無關、宣傳、爭議性的貼文會略過。不啟用：搜到的貼文（扣掉讚數不足、內文太短）每篇都留言，策略裡的跳過規則不算數，只照它的語氣和寫法</span></div>
     <div class="field"><label>留言篇幅</label><div class="seg" id="tLen">${[['短', '短（20 字內）'], ['中', '中（40 字內）'], ['長', '長（60～120 字）'], ['依內容', '依貼文內容'], ['隨機', '隨機']].map(([v, l]) =>
       `<button data-v="${v}" class="${(t.length || '中') === v ? 'on' : ''}">${l}</button>`).join('')}</div>
       <span class="hint">短的像隨手回應；長的會分享經驗或看法。「依貼文內容」讓 AI 看貼文決定長短（提問、求推薦會回長一點）；「隨機」每則從短中長隨機挑</span></div>
@@ -1250,13 +1252,13 @@ function taskModal(t) {
   </div>`);
   bindPresets($('#modal'), PATROL_PRESETS, $('#tPersona'), { kind: 'comment', source: () => $('#tKw').value, need: '請先填寫關鍵字' });
   const getTaskImgs = imagePicker($('#tImgs'), parseImgs(t.images));
-  ['#tRecent', '#tMode', '#tLen'].forEach(sel => $(sel).querySelectorAll('button').forEach(b => b.onclick = () => { $(sel).querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on'); }));
+  ['#tRecent', '#tMode', '#tLen', '#tJudge'].forEach(sel => $(sel).querySelectorAll('button').forEach(b => b.onclick = () => { $(sel).querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on'); }));
   const form = () => {
     const d = {
       account_id: +$('#tAcc').value, name: $('#tName').value.trim() || '未命名任務', keywords: $('#tKw').value.trim(),
       persona: $('#tPersona').value.trim(), interval_min: Math.max(10, +$('#tInt').value || 60),
       max_per_run: Math.max(1, +$('#tMax').value || 5), min_likes: +$('#tLikes').value || 0,
-      recent: +$('#tRecent .on').dataset.v, length: $('#tLen .on').dataset.v, mode: $('#tMode .on').dataset.v, enabled: t.enabled ?? 1, images: getTaskImgs(),
+      recent: +$('#tRecent .on').dataset.v, length: $('#tLen .on').dataset.v, ai_judge: +$('#tJudge .on').dataset.v, mode: $('#tMode .on').dataset.v, enabled: t.enabled ?? 1, images: getTaskImgs(),
     };
     if (!d.account_id) throw new Error('請先新增帳號');
     if (!d.keywords) throw new Error('請輸入關鍵字');
@@ -1280,7 +1282,7 @@ async function taskAction(btn, act, id, tasks) {
 }
 
 /* 海巡測試：找文、寫留言都跟正式海巡一樣，只看結果不送出 */
-const TEST_REASON = { similar: '重寫多次仍和近期留言太像，正式海巡會略過', format: 'AI 沒有照格式輸出，正式海巡會略過' };
+const TEST_REASON = { refuse: 'AI 重寫多次都不肯寫這篇（可能是敏感內容），正式海巡會略過', similar: '重寫多次仍和近期留言太像，正式海巡會略過', format: 'AI 沒有照格式輸出，正式海巡會略過' };
 function testItem(r) {
   const why = [r.check ? 'AI 判斷：' + r.check : '', TEST_REASON[r.reason] || ''].filter(Boolean).join('　') || (r.draft ? '' : 'AI 判斷不適合留言');
   return `<div class="item"><div class="body">
@@ -1295,7 +1297,7 @@ function testItem(r) {
 function patrolTestModal(t) {
   t = { ...t };
   modal(`<h2>測試留言：${esc(t.name)}</h2><div class="stack" id="ptRoot">
-    <div class="notice info">${I.shield}<div>照這個任務的關鍵字實際去搜尋貼文、讓 AI 寫留言，<b>只顯示結果，不會送出</b>，也不會進佇列或影響正式海巡。每篇會用到一次以上的 AI 額度。</div></div>
+    <div class="notice info">${I.shield}<div>照這個任務的關鍵字實際去搜尋貼文、讓 AI 寫留言，<b>只顯示結果，不會送出</b>，也不會進佇列或影響正式海巡。每篇會用到一次以上的 AI 額度。${t.ai_judge === 0 ? '這個任務關閉了 AI 判斷，每篇都會寫留言。' : ''}</div></div>
     <div class="field"><label>留言策略（可以直接改了再測）</label><textarea class="textarea" id="ptPersona" rows="7">${esc(t.persona)}</textarea></div>
     <div class="field"><label>測試幾篇貼文</label><div class="seg" id="ptCount">${[3, 5, 10, 20].map(n => `<button data-v="${n}" class="${n === 5 ? 'on' : ''}">${n} 篇</button>`).join('')}</div></div>
     <div class="row end"><button class="btn ghost" onclick="closeModal()">關閉</button><button class="btn" id="ptBack">${I.edit}套用並回到編輯</button>${t.id ? `<button class="btn" id="ptSave">${I.check}儲存策略</button>` : ''}
@@ -1330,7 +1332,7 @@ function patrolTestModal(t) {
   $('#ptRun').onclick = e => busy(e.currentTarget, async () => {
     await api('POST', '/api/patrol/test', {
       task_id: t.id || null, account_id: t.account_id, keywords: t.keywords, recent: t.recent, persona: box.value,
-      length: t.length || '中', min_likes: t.min_likes, count: +$('#ptCount .on').dataset.v,
+      length: t.length || '中', ai_judge: t.ai_judge === 0 ? 0 : 1, min_likes: t.min_likes, count: +$('#ptCount .on').dataset.v,
     });
     await poll();
   });

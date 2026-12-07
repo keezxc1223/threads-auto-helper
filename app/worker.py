@@ -314,14 +314,14 @@ def do_queued_comment(aid_filter=None) -> bool:
 def _recheck(c: dict) -> bool:
     """留言策略改過：用新策略重新判斷並重寫，回傳這則現在能不能送。"""
     aid, name = c["account_id"], _account_name(c["account_id"])
-    t = db.one("SELECT persona, length FROM tasks WHERE id=?", (c["task_id"],))
+    t = db.one("SELECT persona, length, ai_judge FROM tasks WHERE id=?", (c["task_id"],))
     if not t:
         return True  # 任務已刪除，沒有策略可重新對照，照原留言送出
     act("留言中", f"[{name}] 策略已修改，重新判斷 @{c['author']} 的貼文")
     try:
         avoid = [x for x in recent_comments(aid) if x != c["draft"]]
         draft = ai.draft_comment(c["post_text"], c["author"], t["persona"] or "", c["keyword"], avoid,
-                                 length=t["length"] or "中")
+                                 length=t["length"] or "中", judge=t["ai_judge"] != 0)
     except ai.AILimitError as e:
         _note_limit(e, name)
         return False
@@ -390,15 +390,15 @@ def run_task(task: dict):
             fresh += 1
             if p["likes"] < task["min_likes"] or len(p["text"]) < 4:
                 continue
-            act_step(f"「{kw}」AI 判斷 @{p['author']} 的貼文（第 {fresh} 篇新貼文）· 已寫 {made} / {want} 則")
+            act_step(f"「{kw}」AI {'判斷' if task.get('ai_judge') != 0 else '寫留言給'} @{p['author']} 的貼文（第 {fresh} 篇新貼文）· 已寫 {made} / {want} 則")
             # 海巡一輪可能跑很久，每篇都用最新儲存的策略
-            latest = db.one("SELECT persona, length FROM tasks WHERE id=?", (task["id"],))
+            latest = db.one("SELECT persona, length, ai_judge FROM tasks WHERE id=?", (task["id"],))
             if not latest:
                 db.run("DELETE FROM seen WHERE account_id=? AND post_url=?", (aid, p["url"]))
                 return  # 任務已被刪除
             try:
                 draft = ai.draft_comment(p["text"], p["author"], latest["persona"] or "", kw, recent_comments(aid),
-                                         length=latest["length"] or "中")
+                                         length=latest["length"] or "中", judge=latest["ai_judge"] != 0)
             except ai.AILimitError as e:
                 # 額度用完：這篇下次再處理，任務也改回原本的上次執行時間，恢復後馬上重跑
                 db.run("DELETE FROM seen WHERE account_id=? AND post_url=?", (aid, p["url"]))

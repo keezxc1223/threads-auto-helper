@@ -180,13 +180,14 @@ Each task has:
 | Sort | Latest or most relevant |
 | Reply strategy | Tone and stance for replies; 10 built-in presets (genuine discussion, expert advice, empathy, follow-up question…), each spelling out angle, tone and don'ts; **Generate from keywords** has the AI write one tailored to your keywords; long strategies are collapsed on the task card |
 | Reply length | **Short** (1 sentence, ~20 chars), **medium** (1–2 sentences, ~40 chars), **long** (2–4 sentences, 60–120 chars, shares experience or opinion), **by post** (AI picks the length to fit each post — longer for questions and recommendation requests), or **random** (short/medium/long picked per reply) |
+| AI judgment | On (default): the AI first decides whether a post is worth replying to; off: reply to every post, ignoring skip rules in the strategy |
 | Minimum likes | Posts below the threshold are skipped |
 | Interval | Minutes between runs |
 | Max per run | Maximum replies per run |
 | Mode | **Send automatically**, or **hold for review** (goes to Reply History → Pending review) |
 | Images / video | Optional, up to 5 images plus one video; uses the full reply composer to attach them |
 
-The AI first checks who wrote the post and why against your reply strategy; posts that break the strategy, are off-topic, sensitive, or business promotion are skipped. After you change the strategy, queued replies are re-checked before sending (ones you edited or approved are left alone). Task cards support run-now, edit, and delete (existing reply records are kept).
+The AI first checks who wrote the post and why against your reply strategy; posts that break the strategy, are off-topic, sensitive, or business promotion are skipped. If too many posts get skipped, turn the task's **AI judgment** off to reply to every post. After you change the strategy, queued replies are re-checked before sending (ones you edited or approved are left alone). Task cards support run-now, edit, and delete (existing reply records are kept).
 
 To try out a reply strategy first, press **測試留言 (Test replies)** on a task card or in the edit dialog. It searches and drafts exactly like a real patrol and shows what it would reply, what it would skip, and why — **but never sends anything**, queues anything, or marks posts as seen. You can tweak the strategy right there and test again (this uses AI quota).
 
