@@ -1002,8 +1002,8 @@ def _comment_once(post_text: str, author: str, persona: str, keyword: str, avoid
     system = (BASE_STYLE + (f"\n\n帳號定位：{brand}" if brand else "")
               + f"\n\n留言策略：{persona or '真誠地參與討論，提供有用的看法'}" + IDENTITY_RULE
               + (STRATEGY_RULE.format(label="留言策略") if brand or persona else ""))
-    rules = ("內容跟主題無關；店家或商業帳號的宣傳、業配、招攬（例如文末附預約方式、LINE、電話、地址、服務項目、價目）；"
-             "政治、喪事、意外災難等敏感話題")
+    rules = "；".join(x.strip(" -・•\t") for x in db.get_setting("comment_skip_rules").splitlines()
+                     if x.strip(" -・•\t"))
     if not judge:
         gate = ("這次不用判斷適不適合留言：每一篇都要寫留言，不可以輸出 SKIP。"
                 "留言策略裡要你跳過、輸出 SKIP、有疑慮就不留之類的篩選規則這次不適用，"
@@ -1014,12 +1014,15 @@ def _comment_once(post_text: str, author: str, persona: str, keyword: str, avoid
                 "1. 從帳號名稱、內文、文末署名、聯絡方式和 hashtag 判斷作者是誰（一般人、店家、從業者、宣傳帳號）以及這篇的用途。"
                 "內文看似閒聊，但附了店家署名或聯絡方式，就算店家的貼文。\n"
                 "2. 逐條對照「留言策略」的禁止與篩選規則，符合任何一條禁止就跳過；策略要求有疑慮就跳過時，照做。\n"
-                f"3. 策略沒有另外規定時，這些也跳過：{rules}。\n"
-                "策略沒有禁止的一般貼文（提問、求推薦、抱怨、分享經驗）就正常留言。\n"
+                + (f"3. 策略沒有另外規定時，這些也跳過：{rules}。\n" if rules else "")
+                + "策略沒有禁止的一般貼文（提問、求推薦、抱怨、分享經驗）就正常留言。\n"
                 "把判斷寫在 <check> 和 </check> 之間，50 字以內；要跳過就輸出 <reply>SKIP</reply>。\n")
-    else:
+    elif rules:
         gate = ("抱怨、提問、求推薦、分享經驗的貼文都是好的留言機會，要回。"
-                f"遇到這些情況才輸出 <reply>SKIP</reply>：{rules}。\n")
+                f"遇到這些情況才輸出 <reply>SKIP</reply>：{rules}。\n"
+                "把判斷寫在 <check> 和 </check> 之間，50 字以內。\n")
+    else:
+        gate = "每篇貼文都要回，不要輸出 SKIP。\n"
     prompt = (f"以下是在 Threads 搜尋「{keyword}」找到的一篇貼文（作者 @{author}）：\n"
               f"<thread_post>\n{post_text[:1500]}\n</thread_post>\n\n"
               f"請寫一則回覆留言：{hint}，要針對這篇貼文的具體內容回應（提到貼文裡的細節），"
@@ -1046,6 +1049,18 @@ def _comment_once(post_text: str, author: str, persona: str, keyword: str, avoid
 
 
 FORMAT_ERROR = "__FORMAT_ERROR__"
+
+_SKIP_TEXT = {"similar": "重寫多次仍和近期留言太像", "refuse": "AI 重寫多次都不肯寫這篇（可能是敏感內容）",
+              "format": "AI 沒有照格式輸出"}
+
+
+def skip_reason(info: dict) -> str:
+    """draft_comment 沒寫出留言時，給紀錄頁看的原因。"""
+    extra = _SKIP_TEXT.get(info.get("reason", ""), "")
+    check = (info.get("check") or "").strip()
+    if info.get("reason") == "skip":
+        return check or "AI 判斷不適合留言（沒有說明理由）"
+    return "；".join(x for x in (extra, check and "AI 判斷：" + check) if x)
 
 _QUOTE_PAIRS = {"「": "」", "『": "』", '"': '"', "“": "”", "'": "'"}
 

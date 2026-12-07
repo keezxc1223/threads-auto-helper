@@ -130,6 +130,10 @@ DEFAULT_SETTINGS = {
     "max_parallel": "2",
     "brand_persona": "",
     "ai_fallback": "1",  # 訂閱額度用完時自動改用另一個已登入的訂閱
+    # 海巡 AI 判斷的預設跳過條件，一行一條；留言策略沒另外規定時才套用，清空就沒有預設條件
+    "comment_skip_rules": "跟主題無關的貼文\n"
+                          "店家或商業帳號的宣傳、業配、招攬（例如文末附預約方式、LINE、電話、地址、服務項目、價目）\n"
+                          "政治、喪事、意外災難等敏感話題",
 }
 
 
@@ -179,6 +183,8 @@ def init():
             c.execute("ALTER TABLE tasks ADD COLUMN ai_judge INTEGER DEFAULT 1")
         if "recheck" not in [r[1] for r in c.execute("PRAGMA table_info(comments)")]:
             c.execute("ALTER TABLE comments ADD COLUMN recheck INTEGER DEFAULT 0")
+        if "skip_reason" not in [r[1] for r in c.execute("PRAGMA table_info(comments)")]:
+            c.execute("ALTER TABLE comments ADD COLUMN skip_reason TEXT DEFAULT ''")
         if "url" not in [r[1] for r in c.execute("PRAGMA table_info(posts)")]:
             c.execute("ALTER TABLE posts ADD COLUMN url TEXT DEFAULT ''")
         if "tag" not in [r[1] for r in c.execute("PRAGMA table_info(posts)")]:

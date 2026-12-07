@@ -187,7 +187,7 @@ Each task has:
 | Mode | **Send automatically**, or **hold for review** (goes to Reply History → Pending review) |
 | Images / video | Optional, up to 5 images plus one video; uses the full reply composer to attach them |
 
-The AI first checks who wrote the post and why against your reply strategy; posts that break the strategy, are off-topic, sensitive, or business promotion are skipped. If too many posts get skipped, turn the task's **AI judgment** off to reply to every post. After you change the strategy, queued replies are re-checked before sending (ones you edited or approved are left alone). Task cards support run-now, edit, and delete (existing reply records are kept).
+The AI first checks who wrote the post and why against your reply strategy; posts that break the strategy or match the default skip rules (**Settings → Patrol AI default skip rules**: off-topic, business promotion, sensitive topics — viewable and editable) are skipped, and the reason is saved in the reply log. If too many posts get skipped, turn the task's **AI judgment** off to reply to every post. After you change the strategy, queued replies are re-checked before sending (ones you edited or approved are left alone). Task cards support run-now, edit, and delete (existing reply records are kept).
 
 To try out a reply strategy first, press **測試留言 (Test replies)** on a task card or in the edit dialog. It searches and drafts exactly like a real patrol and shows what it would reply, what it would skip, and why — **but never sends anything**, queues anything, or marks posts as seen. You can tweak the strategy right there and test again (this uses AI quota).
 
@@ -204,7 +204,7 @@ Opens on **Sent** by default.
 | Queued | Shows the next send time; edit, AI rewrite, or cancel before sending |
 | Sent | Reply text, original post, and send time |
 | Failed | Error reason; edit and retry |
-| Skipped / cancelled | Force a reply on AI-skipped posts, or restore cancelled ones |
+| Skipped / cancelled | Shows why each post was skipped; force a reply on AI-skipped posts, press **查看原因 (Show reason)** on older records to re-judge, or restore cancelled ones |
 
 </details>
 
@@ -222,6 +222,7 @@ Opens on **Sent** by default.
 
 - **Hourly reply limit** — per account, default 6.
 - **Brand persona** — positioning, tone, and taboos shared by every post and reply.
+- **Patrol AI default skip rules** — one rule per line, shared by all patrol tasks; applied when a task's reply strategy doesn't say otherwise. **Restore defaults** brings back the built-in list.
 
 </details>
 

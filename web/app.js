@@ -1370,7 +1370,7 @@ function commentItem(c) {
     pending: `<button class="btn sm icon" data-cact="edit" data-id="${c.id}" title="修改">${I.edit}</button><button class="btn sm icon" data-cact="redraft" data-id="${c.id}" title="AI 重寫">${I.refresh}</button><button class="btn sm danger" data-cact="cancel" data-id="${c.id}">${I.x}拒絕</button><button class="btn sm accent" data-cact="retry" data-id="${c.id}">${I.check}核准</button>`,
     approved: `<button class="btn sm icon" data-cact="edit" data-id="${c.id}" title="修改">${I.edit}</button><button class="btn sm icon" data-cact="redraft" data-id="${c.id}" title="AI 重寫">${I.refresh}</button><button class="btn sm danger" data-cact="cancel" data-id="${c.id}">${I.x}取消</button>`,
     failed: `<button class="btn sm icon" data-cact="edit" data-id="${c.id}" title="修改">${I.edit}</button><button class="btn sm" data-cact="retry" data-id="${c.id}">${I.refresh}重試</button>`,
-    skipped: `<button class="btn sm" data-cact="${c.draft ? 'retry' : 'redraft-send'}" data-id="${c.id}">${I.send}還是要留言</button>`,
+    skipped: `${!c.draft && !c.skip_reason ? `<button class="btn sm" data-cact="why" data-id="${c.id}" title="請 AI 重新判斷一次並記下原因，不會送出（會用到 AI 額度）">${I.wand}查看原因</button>` : ''}<button class="btn sm" data-cact="${c.draft ? 'retry' : 'redraft-send'}" data-id="${c.id}">${I.send}還是要留言</button>`,
     rejected: `<button class="btn sm" data-cact="retry" data-id="${c.id}">${I.send}恢復送出</button>`,
   }[c.status] || '';
   return `<div class="item"><div class="body">
@@ -1378,7 +1378,8 @@ function commentItem(c) {
       <span class="pill plain">${esc(c.keyword)}</span><span>${I.heart.replace('<svg', '<svg style="width:12px;height:12px;vertical-align:-2px"')} ${c.likes}</span>
       <span>${c.status === 'sent' ? '送出於 ' + short(c.sent_at) : '找到於 ' + short(c.created_at)}</span>${parseImgs(c.images).length ? `<span class="pill plain">${I.image.replace('<svg', '<svg style="width:12px;height:12px"')} ${mediaLabel(c.images)}</span>` : ''}</div>
     <div class="quote">${esc((c.post_text || '').slice(0, 260))}${(c.post_text || '').length > 260 ? '…' : ''}</div>
-    ${c.draft ? `<div class="reply-line">${I.corner}<div class="text" id="draft-${c.id}">${esc(c.draft)}</div></div>` : (c.status === 'skipped' ? '<div class="faint" style="margin-top:8px">AI 判斷不適合留言</div>' : '')}
+    ${c.draft ? `<div class="reply-line">${I.corner}<div class="text" id="draft-${c.id}">${esc(c.draft)}</div></div>` : (c.status === 'skipped' ? `<div class="faint" style="margin-top:8px">${c.skip_reason ? '略過原因：' + esc(c.skip_reason) : 'AI 判斷不適合留言（這筆是舊紀錄，當時沒有記下原因，可按「查看原因」重新判斷）'}</div>` : '')}
+    ${c.status === 'rejected' ? '<div class="faint" style="margin-top:8px">你取消了這則留言</div>' : ''}
     ${c.error ? `<div class="err-text">${esc(c.error)}</div>` : ''}
   </div><div class="acts">${canEdit ? acts : ''}</div></div>`;
 }
@@ -1395,10 +1396,11 @@ async function commentAction(btn, act, id, rows) {
   await busy(btn, async () => {
     if (act === 'cancel') await api('POST', `/api/comments/${id}/cancel`);
     if (act === 'retry') await api('POST', `/api/comments/${id}/retry`, {});
-    if (act === 'redraft') { const r = await api('POST', `/api/comments/${id}/redraft`); if (!r.draft) toast('AI 仍判斷不適合留言', true); }
+    if (act === 'redraft') { const r = await api('POST', `/api/comments/${id}/redraft`); if (!r.draft) toast('AI 仍判斷不適合留言：' + r.reason, true); }
+    if (act === 'why') { const r = await api('POST', `/api/comments/${id}/redraft`); toast(r.draft ? 'AI 這次判斷可以留言，已寫好草稿，按「還是要留言」就會送出' : '略過原因：' + r.reason); }
     if (act === 'redraft-send') {
       const r = await api('POST', `/api/comments/${id}/redraft`);
-      if (!r.draft) throw new Error('AI 仍判斷不適合留言，可以改用「修改」自己寫');
+      if (!r.draft) throw new Error(`AI 仍判斷不適合留言（${r.reason}），可以改用「修改」自己寫`);
       await api('POST', `/api/comments/${id}/retry`, {});
     }
     await refreshState(); R.comments();
@@ -1485,11 +1487,15 @@ R.settings = async () => {
         <div class="faint">自動留言、自動發文有違反 Threads 使用條款的風險，由使用者自行承擔。</div>
       </div></div>
     </div>
+    <div class="card"><div class="card-h"><h3>${I.radar}海巡 AI 預設跳過條件</h3><button class="btn sm ghost" id="sSkipReset">${I.refresh}還原預設</button></div>
+      <div class="field"><label>AI 判斷時，貼文符合下面任何一條就不留言（一行一條）</label>
+        <textarea class="textarea" id="sSkip" rows="5" placeholder="清空就沒有預設跳過條件，只照各任務的留言策略判斷">${esc(s.comment_skip_rules)}</textarea>
+        <span class="hint">所有海巡任務共用。任務的留言策略有寫到的以策略為準，沒寫到的才套用這裡；任務的「AI 判斷」設成不啟用時，這些條件不會套用。改完按下方「儲存設定」</span></div></div>
     <div class="row end"><button class="btn accent" id="sSave">${I.check}儲存設定</button></div>
   </div>`;
   const collect = () => {
     const d = { ai_provider: p, brand_persona: $('#sBrand').value, hourly_comment_limit: Math.max(1, Math.round(+$('#sHour').value) || 6),
-      run_mode: $('#sMode .on').dataset.v, max_parallel: Math.max(1, Math.round(+$('#sPar').value) || 2) };
+      run_mode: $('#sMode .on').dataset.v, max_parallel: Math.max(1, Math.round(+$('#sPar').value) || 2), comment_skip_rules: $('#sSkip').value.trim() };
     d[meta.key] = $('#sModelSel').value;
     if ($('#sKey')) d.api_key = $('#sKey').value;
     if ($('#sOKey')) d.openai_key = $('#sOKey').value;
@@ -1502,6 +1508,7 @@ R.settings = async () => {
       ? '每個帳號各自執行發文、留言、海巡，速度快；但同一台電腦、同一個網路同時操作多個帳號，較容易被 Threads 判定為同一人'
       : '所有帳號排隊輪流做，同一時間只操作一個瀏覽器，最穩定也最不容易被偵測。帳號多時動作可能比預定時間晚幾分鐘';
   };
+  $('#sSkipReset').onclick = () => { $('#sSkip').value = s.comment_skip_rules_default; toast('已填回預設條件，按「儲存設定」才會生效'); };
   $('#sMode').querySelectorAll('button').forEach(b => b.onclick = () => {
     $('#sMode').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
     modeUi();

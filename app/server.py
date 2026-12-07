@@ -484,13 +484,17 @@ def redraft(cid: int):
         raise HTTPException(404)
     try:
         avoid = [x for x in recent_comments(c["account_id"]) if x != c["draft"]] + ([c["draft"]] if c["draft"] else [])
+        info: dict = {}
         d = ai.draft_comment(c["post_text"], c["author"], c.get("persona") or "", c["keyword"], avoid,
-                             length=c.get("length") or "中", judge=c.get("ai_judge") != 0)
+                             length=c.get("length") or "中", info=info, judge=c.get("ai_judge") != 0)
     except Exception as e:
         _err(e)
     if d:
         db.run("UPDATE comments SET draft=?, recheck=0 WHERE id=?", (d, cid))
-    return {"draft": d or ""}
+        return {"draft": d}
+    why = ai.skip_reason(info)
+    db.run("UPDATE comments SET skip_reason=? WHERE id=?", (why, cid))
+    return {"draft": "", "reason": why}
 
 
 # ---------- 設定 / 紀錄 ----------
@@ -501,6 +505,7 @@ def get_settings():
         key = s.pop(k)
         s[k + "_masked"] = (key[:7] + "…" + key[-4:]) if len(key) > 16 else ("已設定" if key else "")
     s["providers"] = ai.PROVIDERS
+    s["comment_skip_rules_default"] = db.DEFAULT_SETTINGS["comment_skip_rules"]
     s["models"] = {}
     for p in ai.PROVIDERS:
         try:

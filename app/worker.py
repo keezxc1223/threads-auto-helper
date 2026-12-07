@@ -320,8 +320,9 @@ def _recheck(c: dict) -> bool:
     act("留言中", f"[{name}] 策略已修改，重新判斷 @{c['author']} 的貼文")
     try:
         avoid = [x for x in recent_comments(aid) if x != c["draft"]]
+        info: dict = {}
         draft = ai.draft_comment(c["post_text"], c["author"], t["persona"] or "", c["keyword"], avoid,
-                                 length=t["length"] or "中", judge=t["ai_judge"] != 0)
+                                 length=t["length"] or "中", info=info, judge=t["ai_judge"] != 0)
     except ai.AILimitError as e:
         _note_limit(e, name)
         return False
@@ -333,7 +334,8 @@ def _recheck(c: dict) -> bool:
     if not now or now["status"] != "approved" or now["recheck"] != 1:
         return False  # 判斷期間被取消或人工改過，下一輪照最新狀態處理
     if not draft:
-        db.run("UPDATE comments SET status='skipped', draft='', recheck=0 WHERE id=?", (c["id"],))
+        db.run("UPDATE comments SET status='skipped', draft='', recheck=0, skip_reason=? WHERE id=?",
+               ("策略修改後重新判斷：" + ai.skip_reason(info), c["id"]))
         db.log(f"[{name}] 依新的留言策略略過 @{c['author']} 的貼文")
         return False
     db.run("UPDATE comments SET draft=?, recheck=0 WHERE id=?", (draft, c["id"]))
@@ -396,9 +398,10 @@ def run_task(task: dict):
             if not latest:
                 db.run("DELETE FROM seen WHERE account_id=? AND post_url=?", (aid, p["url"]))
                 return  # 任務已被刪除
+            info: dict = {}
             try:
                 draft = ai.draft_comment(p["text"], p["author"], latest["persona"] or "", kw, recent_comments(aid),
-                                         length=latest["length"] or "中", judge=latest["ai_judge"] != 0)
+                                         length=latest["length"] or "中", info=info, judge=latest["ai_judge"] != 0)
             except ai.AILimitError as e:
                 # 額度用完：這篇下次再處理，任務也改回原本的上次執行時間，恢復後馬上重跑
                 db.run("DELETE FROM seen WHERE account_id=? AND post_url=?", (aid, p["url"]))
@@ -410,11 +413,13 @@ def run_task(task: dict):
                 db.run("DELETE FROM seen WHERE account_id=? AND post_url=?", (aid, p["url"]))
                 db.log(f"[{name}] AI 產生留言失敗：{e}", "error")
                 return
-            db.run("""INSERT INTO comments(task_id,account_id,keyword,post_url,author,post_text,likes,draft,images,status,created_at)
-                      VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+            db.run("""INSERT INTO comments(task_id,account_id,keyword,post_url,author,post_text,likes,draft,images,status,
+                                           skip_reason,created_at)
+                      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
                    (task["id"], aid, kw, p["url"], p["author"], p["text"], p["likes"], draft or "",
                     task.get("images") or "[]",
-                    ("pending" if task.get("mode") == "review" else "approved") if draft else "skipped", db.now()))
+                    ("pending" if task.get("mode") == "review" else "approved") if draft else "skipped",
+                    "" if draft else ai.skip_reason(info), db.now()))
             if draft:
                 made += 1
         db.log(f"[{name}] 「{kw}」掃到 {len(posts)} 篇，新貼文 {fresh} 篇")
