@@ -73,7 +73,7 @@
 
 ## Quick Start
 
-1. Install [Python 3.10+](https://www.python.org/downloads/) (tick **Add Python to PATH**) and Google Chrome.
+1. Install Google Chrome. If Python 3.10+ is missing, `啟動.bat` installs Python 3.13 for you via winget (or install it yourself from [python.org](https://www.python.org/downloads/) with **Add Python to PATH** ticked).
 2. Double-click **`啟動.bat`** (Launch). The first run installs dependencies (about 1–2 minutes), then the desktop window opens.
 3. Go to **設定 (Settings)**, pick an AI source, sign in or paste a key, and press **測試 AI (Test AI)**.
 4. Go to **帳號 (Accounts)** → add an account → **開啟瀏覽器登入 (Open browser to log in)** → log in to Threads in the dedicated window → **檢查登入 (Check login)**.
@@ -230,7 +230,7 @@ Opens on **Sent** by default.
 
 ### 1. Install and launch
 
-**One-click (recommended)** — double-click `啟動.bat`. The launcher installs missing packages and runs the app with `pythonw`. The console window closes once the desktop window is up; if the app fails to start, it stays open and shows the error so you can screenshot it.
+**One-click (recommended)** — double-click `啟動.bat`. It installs Python first if it's missing; the launcher then installs missing packages and runs the app with `pythonw`. The console window closes once the desktop window is up; if the app fails to start, it stays open and shows the error so you can screenshot it.
 
 **Manual**:
 
@@ -292,7 +292,7 @@ Threads detects bot-like behavior. Built-in safeguards:
 
 | Symptom | Likely cause and fix |
 | --- | --- |
-| `啟動.bat` flashes and closes | Python isn't installed or isn't on PATH. Reinstall with **Add Python to PATH** ticked |
+| `啟動.bat` flashes and closes | Since v1.14.2 a missing Python is installed automatically. On older versions, install Python with **Add Python to PATH** ticked; also make sure the zip was extracted first |
 | Console shows "主程式意外結束" (app exited unexpectedly) | Screenshot the error shown and report it; the full log is in `data/app.log` |
 | "Chrome or Edge not found" | Install Google Chrome |
 | Account keeps showing "not logged in" | Log in inside the window opened by **Open browser to log in**, not your normal Chrome, then press **Check login** |
