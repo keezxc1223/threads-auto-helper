@@ -1633,7 +1633,7 @@ const SET_SECS = [
   ['ai', 'AI 寫手', 'cpu', '選擇 AI 來源、登入、模型與測試'],
   ['usage', 'AI 用量', 'gauge', '額度使用率與每日用量'],
   ['brand', '帳號定位', 'user', '所有發文、留言共用的背景設定'],
-  ['run', '執行與頻率', 'shield', '執行模式、同時帳號數、每小時留言上限'],
+  ['run', '執行與頻率', 'shield', '執行模式、同時帳號數、每小時留言上限、模擬人打字'],
   ['skip', '海巡跳過條件', 'radar', 'AI 判斷時預設不留言的貼文類型'],
 ];
 
@@ -1720,6 +1720,8 @@ R.settings = async () => {
         <div class="field"><label>每個帳號每小時最多留言</label><input class="input" type="number" min="1" id="sHour" value="${esc(s.hourly_comment_limit)}" style="width:140px">
           <span class="hint">留言會平均分散在一小時內並加上隨機誤差。數量由你決定，新帳號建議 3～6 則</span></div>
         <div id="hourWarn"></div>
+        <div class="row"><label class="switch"><input type="checkbox" id="sHuman" ${s.human_typing !== '0' ? 'checked' : ''}><span></span></label>
+          <div><b>模擬人打字</b><div class="hint">開著時發文、留言會幾個字幾個字輸入，中間隨機停頓，比較像真人；關掉就整段直接貼上，速度快很多。改了馬上生效</div></div></div>
         <div class="faint">自動留言、自動發文有違反 Threads 使用條款的風險，由使用者自行承擔。</div>
       </div></div>
     <div class="card" data-s="skip"><div class="card-h"><h3>${I.radar}海巡 AI 預設跳過條件</h3><button class="btn sm ghost" id="sSkipReset">${I.refresh}還原預設</button></div>
@@ -1752,6 +1754,11 @@ R.settings = async () => {
   });
   modeUi();
   bindLimitWarn($('#sHour'), $('#hourWarn'), 'comment');
+  $('#sHuman').onchange = async e => {
+    await api('PUT', '/api/settings', { human_typing: e.target.checked ? '1' : '0' });
+    s.human_typing = e.target.checked ? '1' : '0';
+    toast(e.target.checked ? '已開啟模擬人打字' : '已關閉模擬人打字：之後整段直接貼上');
+  };
   if ($('#sFallback')) $('#sFallback').onchange = async e => {
     await api('PUT', '/api/settings', { ai_fallback: e.target.checked ? '1' : '0' });
     s.ai_fallback = e.target.checked ? '1' : '0';

@@ -293,6 +293,7 @@ Threads detects bot-like behavior. Built-in safeguards:
 - **Randomization** — posting times are random within the window; reply spacing is about `60 ÷ hourly limit` minutes plus jitter.
 - **Human-like input** — real mouse events, character-by-character typing, and a "reading" pause before sending.
 - **Run mode** — by default jobs run **sequentially**: accounts take turns and only one browser is driven at a time, which is the most stable. In **設定 → 執行與頻率 (Settings → Run & rate)** you can switch to **multiple accounts at once** and choose how many accounts may work simultaneously. It is faster, but driving several accounts from one machine at the same moment makes them easier to link. In either mode a single account only does one thing at a time.
+- **Human-like typing** — a switch in **設定 → 執行與頻率 (Settings → Run & rate)**, on by default. When on, posts and replies are typed a few characters at a time with random pauses; when off, each line is pasted in at once, which is much faster. Takes effect immediately.
 - **Advice** — run new accounts at a low frequency for a few days, and keep content varied.
 
 ---

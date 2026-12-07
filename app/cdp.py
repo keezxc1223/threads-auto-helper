@@ -258,19 +258,25 @@ class Page:
         self.send("Input.dispatchKeyEvent", {"type": "keyUp", **base})
 
     def type_text(self, text: str, soft_newline: bool = False):
-        """分段輸入，模擬人打字的節奏。換行預設按 Enter；soft_newline=True 改按 Shift+Enter
+        """輸入文字。設定「模擬人打字」開著時分段輸入、隨機停頓；關掉時每一行整段直接貼上。
+        換行預設按 Enter；soft_newline=True 改按 Shift+Enter
         （Threads 貼文下方的快速回覆框按 Enter 會直接送出，只能用 Shift+Enter 換行）。"""
+        human = db.get_setting("human_typing") != "0"
         lines = text.replace("\r\n", "\n").split("\n")
         for i, line in enumerate(lines):
-            pos = 0
-            while pos < len(line):
-                n = random.randint(4, 12)
-                self.send("Input.insertText", {"text": line[pos:pos + n]})
-                pos += n
-                time.sleep(random.uniform(0.05, 0.25))
+            if not human:
+                if line:
+                    self.send("Input.insertText", {"text": line})
+            else:
+                pos = 0
+                while pos < len(line):
+                    n = random.randint(4, 12)
+                    self.send("Input.insertText", {"text": line[pos:pos + n]})
+                    pos += n
+                    time.sleep(random.uniform(0.05, 0.25))
             if i < len(lines) - 1:
                 self.press_shift_enter() if soft_newline else self.press_enter()
-                time.sleep(random.uniform(0.1, 0.3))
+                time.sleep(random.uniform(0.1, 0.3) if human else 0.1)
 
     def set_files(self, js_input: str, files: list[str]):
         r = self.send("Runtime.evaluate", {"expression": js_input, "returnByValue": False})
