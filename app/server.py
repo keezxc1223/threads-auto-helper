@@ -150,7 +150,9 @@ def dash():
 def ai_usage(days: int = 14):
     """AI 用量（本機紀錄）＋目前來源的額度視窗。"""
     days = max(1, min(days, 60))
-    p = db.get_setting("ai_provider") or "claude_cli"
+    main = db.get_setting("ai_provider") or "claude_cli"
+    # 主要來源額度用完、正在暫用備援時，顯示實際在用的那個
+    p = (ai.fallback_for(main) if ai.provider_paused(main) else None) or main
     start = (datetime.now() - timedelta(days=days - 1)).strftime("%Y-%m-%d")
     q = "SELECT COUNT(*) calls, COALESCE(SUM(input_tokens),0) inp, COALESCE(SUM(output_tokens),0) out, " \
         "COALESCE(SUM(cost_usd),0) cost, COALESCE(SUM(ok=0),0) errors FROM ai_usage WHERE provider=? AND ts LIKE ?"
@@ -171,8 +173,13 @@ def ai_usage(days: int = 14):
             limits = json.loads(db.get_setting(f"ai_limits_{p}") or "null")
         except ValueError:
             limits = None
+    sub = None
+    if p != main:
+        until = ai.provider_paused(main)
+        sub = {"main": ai.SUB_NAME.get(main, main), "to": ai.SUB_NAME.get(p, p),
+               "until": until.strftime("%m/%d %H:%M") if until else ""}
     return {"provider": p, "provider_name": ai.PROVIDERS.get(p, p), "today": today, "month": month,
-            "series": series, "limits": limits}
+            "series": series, "limits": limits, "fallback": sub}
 
 
 @app.post("/api/worker/toggle")

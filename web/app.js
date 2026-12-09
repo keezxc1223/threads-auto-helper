@@ -198,7 +198,9 @@ function renderSys() {
   const logged = S.accounts.filter(a => a.logged_in).length;
   $('#sys').innerHTML = `
     <span class="chip"><span class="d ${st.running ? 'ok' : ''}"></span>引擎 <b>${st.running ? (st.busy ? '執行中' : '待命') : '暫停'}</b></span>
-    <span class="chip hide-sm">${I.cpu}<b>${esc(st.ai_provider || '未設定 AI')}</b>${st.ai_paused_until ? `<span class="d warn"></span>額度用完 · <b>${esc(st.ai_paused_until)}</b> 自動恢復` : st.ai_fallback_on ? `<span class="d warn"></span>額度用完 · 暫用 <b>${esc(st.ai_fallback_on)}</b>` : ''}</span>
+    <span class="chip hide-sm">${I.cpu}${st.ai_fallback_on && !st.ai_paused_until
+      ? `<b>${esc(st.ai_fallback_on)} 訂閱登入</b><span class="d warn"></span>暫用中 · ${esc((st.ai_provider || '').replace(' 訂閱登入', ''))} 額度用完`
+      : `<b>${esc(st.ai_provider || '未設定 AI')}</b>${st.ai_paused_until ? `<span class="d warn"></span>額度用完 · <b>${esc(st.ai_paused_until)}</b> 自動恢復` : ''}`}</span>
     <span class="chip hide-sm">${I.users}帳號 <b>${logged}/${st.accounts ?? 0}</b> 已登入</span>
     <span class="chip clock" id="clock">${clockText()}</span>`;
 }
@@ -534,7 +536,9 @@ function drawUsage(el, u) {
   const lim = u.limits, bill = BILLING[u.provider];
   const ser = u.series || [], maxT = Math.max(1, ...ser.map(d => d.tokens));
   const isCost = u.provider.endsWith('_cli');
-  el.innerHTML = `<div class="card-h"><h3>${I.gauge}AI 用量與額度</h3><span class="pill plain">${esc(u.provider_name)}</span></div>
+  const fb = u.fallback;
+  el.innerHTML = `<div class="card-h"><h3>${I.gauge}AI 用量與額度</h3><span class="pill ${fb ? 'warn' : 'plain'}">${esc(u.provider_name)}${fb ? '（暫用）' : ''}</span></div>
+    ${fb ? `<div class="notice warn" style="margin-bottom:10px">${I.info}<div>${esc(fb.main)} 額度用完，目前暫用 ${esc(fb.to)}${fb.until ? `，${esc(fb.main)} 預計 ${esc(fb.until)} 恢復後自動換回` : ''}。</div></div>` : ''}
     ${lim && lim.windows && lim.windows.length
       ? `<div class="gauges">${lim.windows.map(gauge).join('')}</div>
          <div class="faint" style="margin:8px 0 2px">資料來源：${esc(lim.source || '')}${lim.at ? `，更新於 ${esc(lim.at.slice(5, 16))}` : ''}</div>`
